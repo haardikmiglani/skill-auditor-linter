@@ -1,0 +1,42 @@
+{
+  "name": "skill-auditor-linter",
+  "version": "1.0.0",
+  "description": "Open-source SKILL.md auditor and linter for AI agent skills. Audits structure, token counts, risk levels, and agent compatibility for Claude Code, Cursor, Gemini CLI, Codex, and Windsurf.",
+  "main": "dist/index.js",
+  "type": "module",
+  "bin": {
+    "skill-audit": "dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx src/index.ts",
+    "audit": "tsx src/index.ts audit",
+    "lint": "tsx src/index.ts lint",
+    "test": "tsx tests/audit.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "skill-md",
+    "ai-agent",
+    "audit",
+    "lint",
+    "claude-code",
+    "cursor",
+    "gemini-cli",
+    "codex",
+    "windsurf"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/haardikmiglani/skill-auditor-linter"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0",
+    "tsx": "^4.0.0"
+  }
+}
