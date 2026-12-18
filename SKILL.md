@@ -1,6 +1,7 @@
 ---
 name: skill-auditor-linter
 slug: skill-auditor-linter
+description: Audit SKILL.md files before installation or CI for broken metadata, vague instructions, unsafe commands and context cost.
 risk_level: shell-exec
 agents: [claude-code, cursor, gemini-cli, codex, windsurf]
 inputs: [SKILL.md file path, skills directory]

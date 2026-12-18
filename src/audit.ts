@@ -53,10 +53,10 @@ export function auditSkill(
   const tokenCount = countTokens(content)
   const wordCount = countWords(content)
   const declaredRisk = frontmatter.fields.risk_level
-  const riskLevel = isValidRiskLevel(declaredRisk) ? declaredRisk : detectRiskLevel(content)
+  const riskLevel = isValidRiskLevel(declaredRisk) ? declaredRisk : detectRiskLevel(sectionContent)
   const agents = detectAgents(content)
 
-  const lintIssues = lintContent(content)
+  const lintIssues = lintContent(content, maxTokens, frontmatter, tokenCount)
   const errors = lintIssues.filter((i) => i.severity === 'error').length
   const warnings = lintIssues.filter((i) => i.severity === 'warning').length
   const infos = lintIssues.filter((i) => i.severity === 'info').length
