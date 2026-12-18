@@ -20,6 +20,7 @@ export interface AuditResult {
   tokenCount: number
   wordCount: number
   riskLevel: RiskLevel
+  riskLevelSource?: 'declared' | 'inferred'
   agents: AgentTargetId[]
   hasFrontmatter: boolean
   hasPurpose: boolean
