@@ -23,7 +23,7 @@
   ],
   "scripts": {
     "build": "tsc",
-    "prepare": "npm run build",
+    "prepack": "npm run build",
     "dev": "tsx src/index.ts",
     "audit": "tsx src/index.ts audit",
     "lint": "tsx src/index.ts lint",
