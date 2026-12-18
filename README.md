@@ -44,6 +44,18 @@ skill-audit lint ./skills --json
 skill-audit audit ./skills --fail-on-error
 ```
 
+## Browser API
+
+The same audit engine is available through a browser-safe package entry point. It runs locally in the browser and does not access the filesystem or make network requests.
+
+```ts
+import { auditSkill } from 'skill-auditor-linter/browser'
+
+const result = auditSkill(skillMarkdown, 'SKILL.md')
+```
+
+The site imports this entry point so the hosted page and CLI use the same audit rules.
+
 ## CLI Commands
 
 | Command | Description |

@@ -15,6 +15,7 @@ import {
   DEFAULT_MAX_TOKENS,
   DEFAULT_MIN_SCORE,
 } from '../src/audit'
+import { auditSkill as auditSkillFromBrowserEntry } from '../src/browser'
 import type { AuditOptions } from '../src/audit'
 
 test('countTokens returns 0 for empty text', () => {
@@ -110,6 +111,18 @@ test('auditSkill returns valid result for good SKILL.md', () => {
   assert.ok(result.agents.includes('claude-code'))
   assert.ok(result.agents.includes('cursor'))
   assert.ok(result.score > 0)
+})
+
+test('browser entry uses the canonical auditor and returns a UI-ready result', () => {
+  const content = `---\nname: Browser Skill\nslug: browser-skill\nrisk_level: read-only\n---\n\n## Purpose\n\nReviews code.\n\n## Install\n\n\`\`\`sh\nnpx roles-skills install\n\`\`\``
+  const result = auditSkillFromBrowserEntry(content, 'Browser Skill.md')
+
+  assert.equal(result.filePath, 'Browser Skill.md')
+  assert.equal(result.hasFrontmatter, true)
+  assert.equal(result.hasPurpose, true)
+  assert.equal(result.hasInstall, true)
+  assert.ok(Array.isArray(result.issues))
+  assert.equal(typeof result.riskLevel, 'string')
 })
 
 test('auditSkill returns invalid result for bad SKILL.md', () => {
