@@ -30,6 +30,5 @@ jobs:
       - name: Run tests
         run: npm test
 
-      - name: Lint sample skills
-        run: |
-          npx skill-audit audit SKILL.md || true
+      - name: Check the local CLI against the sample skill
+        run: npm exec --offline -- skill-audit audit SKILL.md --fail-on-error
