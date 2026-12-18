@@ -1,3 +1,4 @@
+import { findMarkdownSection, isValidRiskLevel, parseFrontmatter } from './frontmatter.js';
 export const LINT_RULES = [
     {
         id: 'skill-md-frontmatter',
@@ -6,11 +7,14 @@ export const LINT_RULES = [
         severity: 'error',
         check: (content, _lines) => {
             const issues = [];
-            if (!content.trim().startsWith('---\n')) {
+            const frontmatter = parseFrontmatter(content);
+            if (!frontmatter.hasBlock) {
                 issues.push({
                     rule: 'skill-md-frontmatter',
                     severity: 'error',
-                    message: 'Missing YAML frontmatter block (---). Add name, slug, and risk_level at the top.',
+                    message: frontmatter.hasOpeningDelimiter
+                        ? 'Frontmatter starts with --- but has no closing --- delimiter.'
+                        : 'Missing YAML frontmatter block. Start the file with ---, then add name, slug, and risk_level.',
                     line: 1,
                 });
             }
@@ -24,7 +28,8 @@ export const LINT_RULES = [
         severity: 'error',
         check: (content) => {
             const issues = [];
-            if (!/name:\s*\S/.test(content)) {
+            const frontmatter = parseFrontmatter(content);
+            if (frontmatter.hasBlock && !frontmatter.fields.name?.trim()) {
                 issues.push({
                     rule: 'skill-md-name',
                     severity: 'error',
@@ -41,7 +46,8 @@ export const LINT_RULES = [
         severity: 'error',
         check: (content) => {
             const issues = [];
-            if (!/slug:\s*\S/.test(content)) {
+            const frontmatter = parseFrontmatter(content);
+            if (frontmatter.hasBlock && !frontmatter.fields.slug?.trim()) {
                 issues.push({
                     rule: 'skill-md-slug',
                     severity: 'error',
@@ -58,19 +64,22 @@ export const LINT_RULES = [
         severity: 'warning',
         check: (content) => {
             const issues = [];
-            const match = content.match(/risk_level:\s*(\S+)/);
-            if (!match) {
+            const frontmatter = parseFrontmatter(content);
+            if (!frontmatter.hasBlock)
+                return issues;
+            const riskLevel = frontmatter.fields.risk_level;
+            if (!riskLevel) {
                 issues.push({
                     rule: 'skill-md-risk-level',
                     severity: 'warning',
                     message: 'Missing `risk_level` field in frontmatter. Use one of: read-only, file-write, shell-exec, external-api.',
                 });
             }
-            else if (!['read-only', 'file-write', 'shell-exec', 'external-api'].includes(match[1])) {
+            else if (!isValidRiskLevel(riskLevel)) {
                 issues.push({
                     rule: 'skill-md-risk-level',
                     severity: 'warning',
-                    message: `Invalid risk_level "${match[1]}". Use one of: read-only, file-write, shell-exec, external-api.`,
+                    message: `Invalid risk_level "${riskLevel}". Use one of: read-only, file-write, shell-exec, external-api.`,
                 });
             }
             return issues;
@@ -83,11 +92,15 @@ export const LINT_RULES = [
         severity: 'error',
         check: (content) => {
             const issues = [];
-            if (!/#+\s*Purpose/i.test(content)) {
+            const frontmatter = parseFrontmatter(content);
+            const section = findMarkdownSection(frontmatter.hasBlock ? frontmatter.body : content, 'Purpose');
+            if (!section.found || !section.hasContent) {
                 issues.push({
                     rule: 'skill-md-purpose',
                     severity: 'error',
-                    message: 'Missing Purpose section. Add a `## Purpose` heading describing what the skill does.',
+                    message: section.found
+                        ? 'Purpose section is empty. Add a short description of what the skill does.'
+                        : 'Missing Purpose section. Add a `## Purpose` heading describing what the skill does.',
                 });
             }
             return issues;
@@ -100,11 +113,15 @@ export const LINT_RULES = [
         severity: 'error',
         check: (content) => {
             const issues = [];
-            if (!/#+\s*Install/i.test(content)) {
+            const frontmatter = parseFrontmatter(content);
+            const section = findMarkdownSection(frontmatter.hasBlock ? frontmatter.body : content, 'Install');
+            if (!section.found || !section.hasContent) {
                 issues.push({
                     rule: 'skill-md-install',
                     severity: 'error',
-                    message: 'Missing Install section. Add a `## Install` heading with installation commands.',
+                    message: section.found
+                        ? 'Install section is empty. Add the installation steps or commands.'
+                        : 'Missing Install section. Add a `## Install` heading with installation commands.',
                 });
             }
             return issues;
