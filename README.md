@@ -16,13 +16,19 @@ Open-source **SKILL.md auditor and linter** for AI agent coding skills. Validate
 ## Install
 
 ```bash
-npm install -g skill-auditor-linter
+npm install --global git+https://github.com/haardikmiglani/skill-auditor-linter.git
 ```
 
-Or run without installing:
+Or add it to a project directly from GitHub:
 
 ```bash
-npx skill-auditor-linter audit ./skills
+npm install --save-dev git+https://github.com/haardikmiglani/skill-auditor-linter.git
+```
+
+Then run:
+
+```bash
+skill-audit audit ./skills
 ```
 
 ## Usage
