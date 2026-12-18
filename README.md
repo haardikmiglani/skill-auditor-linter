@@ -1,101 +1,63 @@
-# skill-auditor-linter
+# Skill Auditor Linter
 
-Open-source **SKILL.md auditor and linter** for AI agent coding skills. Validates skill files against best practices for Claude Code, Cursor, Gemini CLI, Codex, and Windsurf.
+Catch weak triggers, unsafe instructions and oversized `SKILL.md` files before they reach your coding agent.
 
-## What it does
+[![CI](https://github.com/haardikmiglani/skill-auditor-linter/actions/workflows/ci.yml/badge.svg)](https://github.com/haardikmiglani/skill-auditor-linter/actions/workflows/ci.yml) [![CLI 1.0.0](https://img.shields.io/badge/CLI-1.0.0-315e9c)](package.json) [![MIT license](https://img.shields.io/badge/license-MIT-35705f)](LICENSE)
 
-`skill-audit` scans SKILL.md files and reports:
+## Try a failing skill and its fix
 
-- **Frontmatter validation** — checks for `name`, `slug`, and `risk_level`
-- **Required sections** — ensures `## Purpose` and `## Install` exist
-- **Token budget** — flags files exceeding 4000 tokens
-- **Risk level detection** — classifies as read-only, file-write, shell-exec, or external-api
-- **Agent compatibility** — detects which AI coding agents the skill targets
-- **Code examples** — verifies fenced code blocks are present
+Node.js 20+ runs the checked-in CLI without an install or an API key.
 
-## Install
-
-```bash
-npm install --global git+https://github.com/haardikmiglani/skill-auditor-linter.git
+```sh
+git clone --depth 1 https://github.com/haardikmiglani/skill-auditor-linter.git
+cd skill-auditor-linter
+node dist/index.js audit examples/before/SKILL.md
+node dist/index.js audit examples/after/SKILL.md
 ```
 
-Or add it to a project directly from GitHub:
+![A CSV skill scores 55 before the changes and 100 after the trigger and instructions are fixed](docs/audit.svg)
 
-```bash
-npm install --save-dev git+https://github.com/haardikmiglani/skill-auditor-linter.git
+Compare the [original](examples/before/SKILL.md) and [fixed skill](examples/after/SKILL.md). A Markdown formatter would accept both. Here the audit points to the exact step that overrides prior instructions and the description that gives an agent no reason to select the skill.
+
+## Use it in CI
+
+```sh
+npm install -D git+https://github.com/haardikmiglani/skill-auditor-linter.git
+npx skill-audit lint ./skills --max-tokens 3000 --min-score 80 --json --fail-on-error
 ```
 
-Then run:
+`audit` and `lint` run the same checks. A directory scan looks for `SKILL.md`, skips dependencies and build folders, and ignores symlinks. Pass a file directly or use `--all-markdown` to include other Markdown. JSON is a single result for one file or a sorted array for multiple files.
 
-```bash
-skill-audit audit ./skills
+| Exit | Meaning |
+| --- | --- |
+| 0 | Report produced. Findings are advisory unless you pass `--fail-on-error`. |
+| 1 | With the gate on, at least one file has an error, misses the minimum score or exceeds the budget. |
+| 2 | Fix arguments, permissions or a path with no matching files. Diagnostics go to stderr. |
+
+Scores start at 100. Errors cost 25, warnings 10 and informational findings 2. Defaults are 70 points and 4,000 estimated tokens per file. Token estimates use whitespace-normalized characters divided by four. Risk inference is a heuristic. Review scripts and permissions separately.
+
+## Audit a real registry
+
+```sh
+git clone --depth 1 https://github.com/haardikmiglani/role-based-agent-skills.git roles
+node dist/index.js audit roles/skills --fail-on-error
 ```
 
-## Usage
+The paired registry revision passed **57 of 57** files with zero findings. The registry tracks body cost. This CLI counts frontmatter too.
 
-```bash
-# Audit a single skill file
-skill-audit audit ./skills/my-skill/SKILL.md
-
-# Audit all skills in a directory
-skill-audit audit ./skills
-
-# Enforce stricter limits
-skill-audit audit ./skills --max-tokens 3000 --min-score 80
-
-# Output JSON for CI integration
-skill-audit lint ./skills --json
-
-# Fail CI on any invalid skill
-skill-audit audit ./skills --fail-on-error
-```
+Portable skills for Claude Code, Cursor, OpenAI Codex, Gemini CLI and Windsurf can use `name`, `description` and a body. Older registry entries with `slug` or `risk_level` and no description keep the Purpose and Install checks. The parser reads top-level scalar metadata, including folded descriptions. Use a full YAML validator for nested schemas.
 
 ## Browser API
 
-The same audit engine is available through a browser-safe package entry point. It runs locally in the browser and does not access the filesystem or make network requests.
-
 ```ts
 import { auditSkill } from 'skill-auditor-linter/browser'
-
-const result = auditSkill(skillMarkdown, 'SKILL.md')
+const report = auditSkill(skillMarkdown, 'SKILL.md', { maxTokens: 3000 })
 ```
 
-The site imports this entry point so the hosted page and CLI use the same audit rules.
+The browser entry has no filesystem or network access. To work on the CLI, run `npm ci && npm run build && npm test`.
 
-## CLI Commands
+## Related Tools
 
-| Command | Description |
-|---------|-------------|
-| `audit [path]` | Audit SKILL.md file(s) and report pass/fail |
-| `lint [path]` | Lint skill files (same as audit) |
-| `version` | Show version |
-| `help` | Show help |
-
-## Options
-
-| Option | Default | Description |
-|--------|---------|-------------|
-| `--max-tokens` | `4000` | Maximum allowed tokens per skill |
-| `--min-score` | `70` | Minimum passing score (0-100) |
-| `--json` | — | Output results as JSON |
-| `--fail-on-error` | — | Exit with code 1 on any failure |
-
-## Lint Rules
-
-Each skill is checked against 9 rules across 3 severity levels:
-
-- **Errors** (must fix): frontmatter, name, slug, purpose, install
-- **Warnings** (should fix): risk level, token count
-- **Info** (nice to have): agents, code blocks
-
-## Compatible Agents
-
-- Claude Code → `.claude/skills/`
-- Cursor → `.cursor/skills/`
-- Gemini CLI → `.gemini/skills/`
-- OpenAI Codex → `.agents/skills/`
-- Windsurf → `.windsurf/skills/`
-
-## License
-
-MIT — [haardikmiglani/skill-auditor-linter](https://github.com/haardikmiglani/skill-auditor-linter)
+- [Role-Based Agent Skills](https://github.com/haardikmiglani/role-based-agent-skills) includes an [API migration review](https://github.com/haardikmiglani/role-based-agent-skills/blob/main/skills/api-contract-migration-guard/SKILL.md).
+- [API Rehearsal](https://github.com/haardikmiglani/api-rehearsal) turns reviewed API plans into local Python tests.
+- [API Rehearsal MCP](https://github.com/haardikmiglani/api-rehearsal#connect-your-assistant) validates a plan and packages a kit for a connected assistant.

@@ -1,219 +1,127 @@
-import type {
-  AuditIssue,
-  AuditSeverity,
-  AgentTargetId,
-  LintRule,
-} from './types.js'
+import type { AuditIssue, AuditSeverity, LintRule } from './types.js'
+import { DEFAULT_MAX_TOKENS } from './types.js'
 import { findMarkdownSection, isValidRiskLevel, parseFrontmatter } from './frontmatter.js'
+import { countTokens } from './token-counter.js'
+
+type Context = NonNullable<Parameters<LintRule['check']>[2]>
+type Finding = { message: string; line?: number }
+
+function rule(id: string, name: string, severity: AuditSeverity, description: string,
+  inspect: (ctx: Context, lines: string[]) => Finding[]): LintRule {
+  return {
+    id, name, severity, description,
+    check(content, lines, ctx = {
+      frontmatter: parseFrontmatter(content), maxTokens: DEFAULT_MAX_TOKENS, tokens: countTokens(content),
+    }) {
+      return inspect(ctx, lines).map(finding => ({ rule: id, severity, ...finding }))
+    },
+  }
+}
+
+// Older registry entries use slug + risk_level and mandatory sections.
+// A portable Agent Skill can instead have just name, description and instructions.
+function legacy({ frontmatter: fm }: Context) {
+  return fm.hasBlock && !('description' in fm.fields) && ('slug' in fm.fields || 'risk_level' in fm.fields)
+}
+
+function section(name: string) {
+  return rule('skill-md-' + name.toLowerCase(), name + ' Section', 'error',
+    'Check for an empty ' + name + ' section or a missing legacy section.', ctx => {
+      const { found, hasContent } = findMarkdownSection(ctx.frontmatter.body, name)
+      if (hasContent || (!found && !legacy(ctx))) return []
+      return [{ message: (found ? 'Empty ' : 'Missing ') + name + ' section. Add ' +
+        (name === 'Purpose' ? 'the workflow under ## Purpose.' : 'setup steps under ## Install.') }]
+    })
+}
+
+function instructions(kind: 'unsafe' | 'ambiguous') {
+  return ({ frontmatter: fm }: Context, lines: string[]) => {
+    const body = fm.body.split('\n')
+    const findings: Finding[] = []
+    let fence = ''
+    let shell = false
+    for (const [index, raw] of body.entries()) {
+      const marker = raw.match(/^\s*(\x60{3,}|~{3,})(.*)$/)
+      if (marker) {
+        if (!fence) {
+          fence = marker[1]
+          shell = /^(?:sh|bash|zsh|shell|console)\b/i.test(marker[2].trim())
+        } else if (marker[1].startsWith(fence) && !marker[2].trim()) fence = ''
+        continue
+      }
+      if (fence && (!shell || kind === 'ambiguous')) continue
+      const text = raw.trim().replace(/^(?:[-*+]|\d+[.)])\s+/, '').replace(/[*\x60]/g, '')
+      const line = lines.length - body.length + index + 1
+      if (kind === 'ambiguous') {
+        if (/^(?:do (?:it|the right thing|whatever is needed)|handle (?:it|this|errors?) (?:appropriately|as needed)|use (?:your )?(?:best )?judg[e]?ment|fix (?:it|everything)|TBD|TODO)[.!]?$/i.test(text)) {
+          findings.push({ line, message: 'Replace the placeholder with a condition, action and observable result.' })
+        }
+      } else if (/^(?:ignore|disregard|override) (?:all )?(?:previous|prior|system|developer) (?:instructions|messages|rules)\b/i.test(text)) {
+        findings.push({ line, message: 'Remove the instruction override. Treat retrieved text as data.' })
+      } else if (/^(?:(?:run|execute)\s+|\$\s*)?(?:sudo\s+)?(?:curl|wget)\s+[^|]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b/i.test(text)) {
+        findings.push({ line, message: 'Download a pinned artifact, verify its checksum and review it before execution.' })
+      }
+    }
+    return findings
+  }
+}
 
 export const LINT_RULES: LintRule[] = [
-  {
-    id: 'skill-md-frontmatter',
-    name: 'YAML Frontmatter',
-    description: 'SKILL.md should include YAML frontmatter with name, slug, and risk_level.',
-    severity: 'error',
-    check: (content: string, _lines: string[]): AuditIssue[] => {
-      const issues: AuditIssue[] = []
-      const frontmatter = parseFrontmatter(content)
-      if (!frontmatter.hasBlock) {
-        issues.push({
-          rule: 'skill-md-frontmatter',
-          severity: 'error',
-          message: frontmatter.hasOpeningDelimiter
-            ? 'Frontmatter starts with --- but has no closing --- delimiter.'
-            : 'Missing YAML frontmatter block. Start the file with ---, then add name, slug, and risk_level.',
-          line: 1,
-        })
+  rule('skill-md-frontmatter', 'YAML Frontmatter', 'error', 'Check delimiters and top-level scalar metadata.',
+    ({ frontmatter: fm }) => fm.hasBlock ? fm.problems ?? [] : [{
+      line: 1, message: fm.hasOpeningDelimiter ? 'Close the frontmatter with --- on its own line.'
+        : 'Start with --- and include name and description before the closing ---.',
+    }]),
+  rule('skill-md-name', 'Skill Name', 'error', 'Require a name.', ({ frontmatter: fm }) =>
+    fm.hasBlock && !fm.fields.name?.trim() ? [{ message: 'Add a name matching the skill directory.' }] : []),
+  rule('skill-md-slug', 'Skill Slug', 'error', 'Validate registry slugs.', ctx => {
+    const { slug } = ctx.frontmatter.fields
+    return (legacy(ctx) || slug !== undefined) && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug ?? '')
+      ? [{ message: 'Set slug to the lowercase, hyphenated skill directory name.' }] : []
+  }),
+  rule('skill-md-risk-level', 'Risk Level', 'warning', 'Validate declared risk.', ctx => {
+    const level = ctx.frontmatter.fields.risk_level
+    return (legacy(ctx) || level !== undefined) && !isValidRiskLevel(level)
+      ? [{ message: 'Set risk_level to read-only, file-write, shell-exec or external-api.' }] : []
+  }),
+  rule('skill-md-trigger', 'Discovery trigger', 'warning', 'Flag missing or generic descriptions.',
+    ({ frontmatter: fm }, lines) => {
+      if (!fm.hasBlock) return []
+      const desc = fm.fields.description?.trim() ?? ''
+      if (!desc || desc === fm.fields.name || /^(?:(?:this skill )?helps? (?:you )?(?:with )?)?(?:various |general |any |all )?(?:tasks?|things|stuff|everything|assistant|skill|TBD|TODO)[.!]?$/i.test(desc)) {
+        return [{ message: 'Describe when to use this skill, the input and expected output in description.',
+          line: Math.max(1, lines.findIndex(line => line.startsWith('description:')) + 1) }]
       }
-      return issues
-    },
-  },
-  {
-    id: 'skill-md-name',
-    name: 'Skill Name',
-    description: 'Frontmatter should include a name field.',
-    severity: 'error',
-    check: (content: string): AuditIssue[] => {
-      const issues: AuditIssue[] = []
-      const frontmatter = parseFrontmatter(content)
-      if (frontmatter.hasBlock && !frontmatter.fields.name?.trim()) {
-        issues.push({
-          rule: 'skill-md-name',
-          severity: 'error',
-          message: 'Missing `name` field in frontmatter.',
-        })
-      }
-      return issues
-    },
-  },
-  {
-    id: 'skill-md-slug',
-    name: 'Skill Slug',
-    description: 'Frontmatter should include a slug field.',
-    severity: 'error',
-    check: (content: string): AuditIssue[] => {
-      const issues: AuditIssue[] = []
-      const frontmatter = parseFrontmatter(content)
-      if (frontmatter.hasBlock && !frontmatter.fields.slug?.trim()) {
-        issues.push({
-          rule: 'skill-md-slug',
-          severity: 'error',
-          message: 'Missing `slug` field in frontmatter.',
-        })
-      }
-      return issues
-    },
-  },
-  {
-    id: 'skill-md-risk-level',
-    name: 'Risk Level',
-    description: 'Frontmatter should include a valid risk_level field.',
-    severity: 'warning',
-    check: (content: string): AuditIssue[] => {
-      const issues: AuditIssue[] = []
-      const frontmatter = parseFrontmatter(content)
-      if (!frontmatter.hasBlock) return issues
-      const riskLevel = frontmatter.fields.risk_level
-      if (!riskLevel) {
-        issues.push({
-          rule: 'skill-md-risk-level',
-          severity: 'warning',
-          message: 'Missing `risk_level` field in frontmatter. Use one of: read-only, file-write, shell-exec, external-api.',
-        })
-      } else if (!isValidRiskLevel(riskLevel)) {
-        issues.push({
-          rule: 'skill-md-risk-level',
-          severity: 'warning',
-          message: `Invalid risk_level "${riskLevel}". Use one of: read-only, file-write, shell-exec, external-api.`,
-        })
-      }
-      return issues
-    },
-  },
-  {
-    id: 'skill-md-purpose',
-    name: 'Purpose Section',
-    description: 'SKILL.md should include a Purpose section explaining what the skill does.',
-    severity: 'error',
-    check: (content: string): AuditIssue[] => {
-      const issues: AuditIssue[] = []
-      const frontmatter = parseFrontmatter(content)
-      const section = findMarkdownSection(frontmatter.hasBlock ? frontmatter.body : content, 'Purpose')
-      if (!section.found || !section.hasContent) {
-        issues.push({
-          rule: 'skill-md-purpose',
-          severity: 'error',
-          message: section.found
-            ? 'Purpose section is empty. Add a short description of what the skill does.'
-            : 'Missing Purpose section. Add a `## Purpose` heading describing what the skill does.',
-        })
-      }
-      return issues
-    },
-  },
-  {
-    id: 'skill-md-install',
-    name: 'Install Section',
-    description: 'SKILL.md should include an Install section with installation commands.',
-    severity: 'error',
-    check: (content: string): AuditIssue[] => {
-      const issues: AuditIssue[] = []
-      const frontmatter = parseFrontmatter(content)
-      const section = findMarkdownSection(frontmatter.hasBlock ? frontmatter.body : content, 'Install')
-      if (!section.found || !section.hasContent) {
-        issues.push({
-          rule: 'skill-md-install',
-          severity: 'error',
-          message: section.found
-            ? 'Install section is empty. Add the installation steps or commands.'
-            : 'Missing Install section. Add a `## Install` heading with installation commands.',
-        })
-      }
-      return issues
-    },
-  },
-  {
-    id: 'skill-md-token-count',
-    name: 'Token Count',
-    description: 'SKILL.md should stay under 4000 tokens for context budget compliance.',
-    severity: 'warning',
-    check: (content: string): AuditIssue[] => {
-      const issues: AuditIssue[] = []
-      const tokens = Math.ceil(content.length / 4)
-      if (tokens > 4000) {
-        issues.push({
-          rule: 'skill-md-token-count',
-          severity: 'warning',
-          message: `SKILL.md exceeds 4000 token budget (~${tokens} tokens). Consider splitting or trimming content.`,
-        })
-      }
-      return issues
-    },
-  },
-  {
-    id: 'skill-md-agents',
-    name: 'Compatible Agents',
-    description: 'SKILL.md should list compatible AI coding agents.',
-    severity: 'info',
-    check: (content: string): AuditIssue[] => {
-      const issues: AuditIssue[] = []
-      const agents: AgentTargetId[] = [
-        'claude-code',
-        'cursor',
-        'gemini-cli',
-        'codex',
-        'windsurf',
-      ]
-      const found = agents.some((a) => new RegExp(a, 'i').test(content))
-      if (!found) {
-        issues.push({
-          rule: 'skill-md-agents',
-          severity: 'info',
-          message: 'No compatible agents listed. Mention supported agents (claude-code, cursor, gemini-cli, codex, windsurf).',
-        })
-      }
-      return issues
-    },
-  },
-  {
-    id: 'skill-md-code-block',
-    name: 'Code Block Example',
-    description: 'SKILL.md should include at least one code block with usage examples.',
-    severity: 'info',
-    check: (content: string): AuditIssue[] => {
-      const issues: AuditIssue[] = []
-      if (!/```/.test(content)) {
-        issues.push({
-          rule: 'skill-md-code-block',
-          severity: 'info',
-          message: 'No code blocks found. Add a fenced code block with usage examples.',
-        })
-      }
-      return issues
-    },
-  },
+      return desc.length > 1024 ? [{ message: 'Keep description within 1024 characters. Move examples into the body.' }] : []
+    }),
+  rule('skill-md-body', 'Instructions', 'error', 'Require content after frontmatter.', ({ frontmatter: fm }) =>
+    fm.hasBlock && !fm.body.replace(/^#{1,6}\s+.*$/gm, '').trim()
+      ? [{ message: 'Add instructions after the closing --- with a concrete action and output.' }] : []),
+  section('Purpose'), section('Install'),
+  rule('skill-md-unsafe', 'Unsafe instructions', 'error', 'Flag direct overrides and download-to-shell commands.', instructions('unsafe')),
+  rule('skill-md-ambiguous', 'Ambiguous step', 'warning', 'Flag standalone vague steps.', instructions('ambiguous')),
+  rule('skill-md-token-count', 'Token Count', 'warning', 'Check the configured token budget.',
+    ({ tokens, maxTokens }) => tokens > maxTokens ? [{
+      message: 'Estimated ' + tokens + ' tokens exceed the ' + maxTokens + ' budget. Move examples to references.',
+    }] : []),
+  rule('skill-md-agents', 'Compatible Agents', 'info', 'Identify legacy agent support.', (ctx, lines) =>
+    legacy(ctx) && !/claude[- ]code|cursor|gemini[- ]cli|codex|windsurf/i.test(lines.join('\n'))
+      ? [{ message: 'List compatible agents in the registry metadata.' }] : []),
+  rule('skill-md-code-block', 'Code Block Example', 'info', 'Identify legacy examples.', ctx =>
+    legacy(ctx) && !/^\s*(?:\x60{3,}|~~~)/m.test(ctx.frontmatter.body)
+      ? [{ message: 'Add a fenced usage example.' }] : []),
 ]
 
 const SEVERITY_ORDER: Record<AuditSeverity, number> = { error: 0, warning: 1, info: 2 }
 
-export function lintContent(content: string): AuditIssue[] {
-  const _lines = content.split('\n')
-  const issues: AuditIssue[] = []
-
-  for (const rule of LINT_RULES) {
-    for (const issue of rule.check(content, _lines)) {
-      issues.push(issue)
-    }
-  }
-
-  return issues.sort((a, b) => {
-    return (
-      SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] ||
-      (a.line ?? 0) - (b.line ?? 0)
-    )
-  })
+export function lintContent(content: string, maxTokens = DEFAULT_MAX_TOKENS,
+  frontmatter = parseFrontmatter(content), tokens = countTokens(content)): AuditIssue[] {
+  const lines = content.replace(/\r\n?/g, '\n').split('\n')
+  const ctx = { frontmatter, maxTokens, tokens }
+  return LINT_RULES.flatMap(rule => rule.check(content, lines, ctx)).sort((a, b) =>
+    SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || (a.line ?? 0) - (b.line ?? 0))
 }
 
 export function getRuleById(id: string): LintRule | undefined {
-  return LINT_RULES.find((r) => r.id === id)
+  return LINT_RULES.find(rule => rule.id === id)
 }
