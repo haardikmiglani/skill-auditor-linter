@@ -16,15 +16,15 @@ function readSkillFile(filePath: string): { path: string; content: string } {
   return { path: filePath, content }
 }
 
-function collectSkillFiles(dir: string): Array<{ path: string; content: string }> {
+function collectSkillFiles(dir: string, allMarkdown: boolean): Array<{ path: string; content: string }> {
   const files: Array<{ path: string; content: string }> = []
   const entries = readdirSync(dir, { withFileTypes: true })
 
   for (const entry of entries) {
     const fullPath = join(dir, entry.name)
-    if (entry.isDirectory()) {
-      files.push(...collectSkillFiles(fullPath))
-    } else if (entry.name === 'SKILL.md' || entry.name.endsWith('.md')) {
+    if (entry.isDirectory() && !['.git', 'node_modules', 'dist', 'build', '.venv', 'coverage'].includes(entry.name)) {
+      files.push(...collectSkillFiles(fullPath, allMarkdown))
+    } else if (entry.isFile() && (entry.name === 'SKILL.md' || (allMarkdown && entry.name.endsWith('.md')))) {
       files.push(readSkillFile(fullPath))
     }
   }
@@ -45,7 +45,8 @@ Usage:
 Options:
   --max-tokens <n>   Maximum allowed tokens (default: 4000)
   --min-score <n>    Minimum passing score (default: 70)
-  --json             Output results as JSON
+  --all-markdown     Include other .md files in directory scans
+  --json             One JSON object for one file, an array for multiple files
   --fail-on-error    Exit with code 1 on any audit failure
 
 Examples:
@@ -55,89 +56,48 @@ Examples:
 `)
 }
 
-function parseArgs(argv: string[]): { command: string; path: string; options: AuditOptions } {
+function main() {
+  const argv = process.argv.slice(2)
+  if (!argv.length || ['help', '-h', '--help'].some(arg => argv.includes(arg))) return printUsage()
+  if (['version', '-v', '--version'].includes(argv[0])) return console.log('skill-audit v' + VERSION)
   const options: AuditOptions = {}
   let command = ''
-  let path = '.'
-
+  let path: string | undefined
+  let allMarkdown = false
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
-    if (arg === '--max-tokens') {
-      options.maxTokens = Number(argv[++i])
-    } else if (arg === '--min-score') {
-      options.minScore = Number(argv[++i])
-    } else if (arg === '--json') {
-      options.outputFormat = 'json'
-    } else if (arg === '--fail-on-error') {
-      options.failOnError = true
-    } else if (arg === 'audit' || arg === 'lint') {
-      command = arg
-    } else if (!arg.startsWith('--')) {
-      path = arg
-    }
+    if (arg === '--max-tokens' || arg === '--min-score') {
+      const raw = argv[++i] ?? ''
+      const value = Number(raw)
+      const budget = arg === '--max-tokens'
+      if (!/^\d+$/.test(raw) || !Number.isSafeInteger(value) || (budget ? value < 1 : value > 100)) {
+        throw new Error(arg + ' expects ' + (budget ? 'a positive integer' : 'an integer from 0 to 100'))
+      }
+      options[budget ? 'maxTokens' : 'minScore'] = value
+    } else if (arg === '--json') options.outputFormat = 'json'
+    else if (arg === '--all-markdown') allMarkdown = true
+    else if (arg === '--fail-on-error') options.failOnError = true
+    else if (!command && ['lint', 'audit'].includes(arg)) command = arg
+    else if (arg.startsWith('-') || path !== undefined) throw new Error('Unexpected argument ' + arg)
+    else path = arg
   }
-
-  return { command, path, options }
+  if (!command) throw new Error('Specify audit or lint. See skill-audit --help.')
+  path ??= '.'
+  const files = statSync(path).isFile() ? [readSkillFile(path)] : collectSkillFiles(path, allMarkdown)
+  if (!files.length) throw new Error('No SKILL.md found in ' + path + '. Pass a file or use --all-markdown.')
+  const results = auditSkillFiles(files, options)
+  if (options.outputFormat === 'json') {
+    console.log(JSON.stringify(results.length === 1 ? results[0] : results, null, 2))
+  } else {
+    for (const result of results) console.log(formatAuditResult(result))
+    console.log(printAuditSummary(results))
+  }
+  if (options.failOnError && results.some(result => !result.valid)) process.exitCode = 1
 }
 
-async function main(): Promise<void> {
-  const argv = process.argv.slice(2)
-
-  if (argv.length === 0 || argv.includes('help') || argv.includes('-h')) {
-    printUsage()
-    process.exit(0)
-  }
-
-  if (argv.includes('version') || argv.includes('-v')) {
-    console.log(`skill-audit v${VERSION}`)
-    process.exit(0)
-  }
-
-  const { command, path, options } = parseArgs(argv)
-
-  if (!command) {
-    console.error('Error: No command specified. Use "audit" or "lint".')
-    printUsage()
-    process.exit(1)
-  }
-
-  let results: { path: string; content: string }[]
-
-  try {
-    const stat = statSync(path)
-    if (stat.isFile()) {
-      results = [readSkillFile(path)]
-    } else {
-      results = collectSkillFiles(path)
-    }
-  } catch (err) {
-    console.error(`Error: Cannot read path "${path}": ${(err as Error).message}`)
-    process.exit(1)
-  }
-
-  if (results.length === 0) {
-    console.error(`Error: No SKILL.md or .md files found in "${path}".`)
-    process.exit(1)
-  }
-
-  const auditResults = auditSkillFiles(results, options)
-  let hadFailure = false
-
-  for (const result of auditResults) {
-    console.log(formatAuditResult(result, options.outputFormat ?? 'text'))
-    if (!result.valid) hadFailure = true
-  }
-
-  if (options.outputFormat !== 'json') {
-    console.log(printAuditSummary(auditResults))
-  }
-
-  if (hadFailure && options.failOnError) {
-    process.exit(1)
-  }
+try {
+  main()
+} catch (err) {
+  console.error('Error: ' + (err as Error).message)
+  process.exitCode = 2
 }
-
-main().catch((err) => {
-  console.error(`Fatal: ${(err as Error).message}`)
-  process.exit(1)
-})

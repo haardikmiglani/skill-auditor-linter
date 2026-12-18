@@ -42,22 +42,47 @@ export function parseFrontmatter(content) {
     if (!hasOpeningDelimiter) {
         return { hasBlock: false, hasOpeningDelimiter: false, fields: {}, body: normalized };
     }
-    const closingIndex = lines.findIndex((line, index) => index > 0 && line.trim() === '---');
+    const closingIndex = lines.findIndex((line, index) => index > 0 && line.trimEnd() === '---');
     if (closingIndex < 0) {
         return { hasBlock: false, hasOpeningDelimiter: true, fields: {}, body: '' };
     }
     const fields = {};
-    for (const line of lines.slice(1, closingIndex)) {
-        // Only parse simple top-level scalar values. Indented/nested YAML is ignored.
-        const match = line.match(/^([A-Za-z_][\w-]*):(?:\s*(.*))?$/);
-        if (!match)
+    const problems = [];
+    const seen = new Set();
+    // Read only top-level scalar metadata. Leave nested maps and lists alone.
+    for (let i = 1; i < closingIndex; i++) {
+        const line = lines[i];
+        const match = line.match(/^([A-Za-z_][\w-]*):(?:[ \t]+(.*))?$/);
+        if (!match) {
+            if (/^[\w-]+(?:$|[:\s])/.test(line) && !line.startsWith('- ')) {
+                problems.push({ line: i + 1, message: 'Expected a top-level key followed by a colon and space.' });
+            }
             continue;
-        fields[match[1]] = parseScalar(match[2] ?? '');
+        }
+        const key = match[1];
+        if (seen.has(key)) {
+            problems.push({ line: i + 1, message: 'Duplicate "' + key + '". Keep one value so agents agree.' });
+        }
+        seen.add(key);
+        const raw = stripYamlComment(match[2] ?? '').trim();
+        if (/^[>|][-+]?$/.test(raw)) {
+            const block = [];
+            while (i + 1 < closingIndex && /^(?:\s|$)/.test(lines[i + 1]))
+                block.push(lines[++i].trim());
+            fields[key] = block.join(raw[0] === '>' ? ' ' : '\n').trim();
+        }
+        else {
+            if (['name', 'slug', 'description', 'risk_level'].includes(key) &&
+                (/^["']/.test(raw) ? raw.length === 1 || raw.at(-1) !== raw[0] : /^[[{]|:\s/.test(raw))) {
+                problems.push({ line: i + 1, message: 'Use one quoted string for "' + key + '" and close both quotes.' });
+            }
+            fields[key] = parseScalar(raw);
+        }
     }
     return {
         hasBlock: true,
         hasOpeningDelimiter: true,
-        fields,
+        fields, problems,
         body: lines.slice(closingIndex + 1).join('\n'),
     };
 }
