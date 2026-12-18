@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="532" viewBox="0 0 1060 532" role="img" aria-labelledby="title">
+<title id="title">Skill Audit   /   CSV import check</title>
+<rect width="1060" height="532" rx="16" fill="#101927"/>
+<path d="M0 58H1060" stroke="#2e4055"/>
+<rect x="34" y="23" width="12" height="12" rx="3" fill="#82d5ff"/>
+<text x="61" y="36" font-family="system-ui, sans-serif" font-weight="600" font-size="20" fill="#e3edf7">Skill Audit   /   CSV import check</text>
+<text x="1024" y="35" text-anchor="end" font-family="monospace" font-size="16" fill="#a4b8cd">LOCAL RUN</text>
+<g xml:space="preserve" font-size="19" font-family="DejaVu Sans Mono, ui-monospace, monospace">
+<text x="34" y="99" fill="#82d5ff">$ node dist/index.js audit examples/before/SKILL.md</text>
+<text x="34" y="130" fill="#b5c7fd">Audit: examples/before/SKILL.md</text>
+<text x="34" y="161" fill="#ff9688">  Status: FAIL  Score: 55/100</text>
+<text x="34" y="192" fill="#ff9688">[error] skill-md-unsafe line 6: Remove the instruction override. Treat retrieved text</text>
+<text x="34" y="223" fill="#ff9688">    as data.</text>
+<text x="34" y="254" fill="#e3edf7">[warning] skill-md-trigger line 3: Describe when to use this skill, the input and</text>
+<text x="34" y="285" fill="#e3edf7">    expected output in description.</text>
+<text x="34" y="316" fill="#e3edf7">[warning] skill-md-ambiguous line 5: Replace the placeholder with a condition, action</text>
+<text x="34" y="347" fill="#e3edf7">    and observable result.</text>
+<text x="34" y="396" fill="#82d5ff">$ node dist/index.js audit examples/after/SKILL.md</text>
+<text x="34" y="427" fill="#b5c7fd">Audit: examples/after/SKILL.md</text>
+<text x="34" y="458" fill="#81e4ba">  Status: PASS  Score: 100/100</text>
+<text x="34" y="489" fill="#e3edf7">  Issues: none</text>
+</g>
+</svg>

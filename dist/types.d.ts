@@ -33,7 +33,11 @@ export interface LintRule {
     name: string;
     description: string;
     severity: AuditSeverity;
-    check: (content: string, lines: string[]) => AuditIssue[];
+    check: (content: string, lines: string[], context?: {
+        frontmatter: import('./frontmatter.js').ParsedFrontmatter;
+        maxTokens: number;
+        tokens: number;
+    }) => AuditIssue[];
 }
 export interface AgentTargetMeta {
     id: AgentTargetId;
