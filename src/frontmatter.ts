@@ -2,6 +2,10 @@ export interface ParsedFrontmatter {
   hasBlock: boolean
   hasOpeningDelimiter: boolean
   fields: Record<string, string>
+  lines: Record<string, number>
+  bodyLine: number
+  toolList: boolean
+  invalidMetadataLine?: number
   body: string
   problems?: { line: number; message: string }[]
 }
@@ -30,7 +34,8 @@ function parseScalar(value: string): string {
   if (cleaned.length >= 2 && cleaned[0] === cleaned.at(-1) && ['"', "'"].includes(cleaned[0])) {
     const inner = cleaned.slice(1, -1)
     if (cleaned[0] === '"') {
-      return inner.replace(/\\(["\\nrt])/g, (_, escaped: string) => {
+      return inner.replace(/\\(u[\da-fA-F]{4}|["\\nrt])/g, (_, escaped: string) => {
+        if (escaped.startsWith('u')) return String.fromCharCode(parseInt(escaped.slice(1), 16))
         if (escaped === 'n') return '\n'
         if (escaped === 'r') return '\r'
         if (escaped === 't') return '\t'
@@ -42,45 +47,93 @@ function parseScalar(value: string): string {
   return /^(?:null|~)$/i.test(cleaned) ? '' : cleaned
 }
 
+// Only string scalars and a flat string map are needed. Never expand YAML tags or aliases.
+function isString(value: string) {
+  if (!value || /^(?:[!&*[{]|-\s|null$|~$|true$|false$|[-+]?\d+(?:\.\d+)?$)/i.test(value)) return false
+  if (/^["']/.test(value)) return value.length > 1 && value.at(-1) === value[0]
+  return !/:\s/.test(value)
+}
+
+function validPair(pair: string) {
+  const parts = pair.trim().match(/^("[^"]+"|'[^']+'|[^:]+):\s+(.+)$/)
+  return parts && isString(parts[1].trim()) && isString(parts[2].trim())
+}
+
+function validFlowMap(raw: string) {
+  if (!raw.startsWith('{') || !raw.endsWith('}')) return false
+  const pairs = raw.slice(1, -1).trim()
+  if (!pairs) return true
+  let quote = '', start = 0
+  for (let i = 0; i < pairs.length; i++) {
+    const ch = pairs[i]
+    if (quote === '"' && ch === '\\') i++
+    else if (quote === ch) quote = ''
+    else if (!quote && (ch === '"' || ch === "'")) quote = ch
+    else if (!quote && ch === ',') {
+      if (!validPair(pairs.slice(start, i))) return false
+      start = i + 1
+    }
+  }
+  return !quote && !!validPair(pairs.slice(start))
+}
+
 export function parseFrontmatter(content: string): ParsedFrontmatter {
   const normalized = content.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
   const lines = normalized.split('\n')
   const hasOpeningDelimiter = lines[0]?.trim() === '---'
+  const fields: Record<string, string> = Object.create(null)
+  const fieldLines: Record<string, number> = Object.create(null)
+  const empty = { fields, lines: fieldLines, bodyLine: 1, toolList: false, hasBlock: false, hasOpeningDelimiter }
   if (!hasOpeningDelimiter) {
-    return { hasBlock: false, hasOpeningDelimiter: false, fields: {}, body: normalized }
+    return { ...empty, body: normalized }
   }
 
   const closingIndex = lines.findIndex((line, index) => index > 0 && line.trimEnd() === '---')
   if (closingIndex < 0) {
-    return { hasBlock: false, hasOpeningDelimiter: true, fields: {}, body: '' }
+    return { ...empty, body: '' }
   }
 
-  const fields: Record<string, string> = {}
+  let toolList = false
+  let invalidMetadataLine: number | undefined
   const problems: NonNullable<ParsedFrontmatter['problems']> = []
-  const seen = new Set<string>()
-  // Read only top-level scalar metadata. Leave nested maps and lists alone.
   for (let i = 1; i < closingIndex; i++) {
     const line = lines[i]
-    const match = line.match(/^([A-Za-z_][\w-]*):(?:[ \t]+(.*))?$/)
+    const match = line.match(/^(["']?)([\w.-]+)\1:(?:[ \t]+(.*))?$/)
     if (!match) {
-      if (/^[\w-]+(?:$|[:\s])/.test(line) && !line.startsWith('- ')) {
+      if (/^[^\s#]/.test(line)) {
         problems.push({ line: i + 1, message: 'Expected a top-level key followed by a colon and space.' })
       }
       continue
     }
-    const key = match[1]
-    if (seen.has(key)) {
+    const key = match[2]
+    if (key in fieldLines) {
       problems.push({ line: i + 1, message: 'Duplicate "' + key + '". Keep one value so agents agree.' })
     }
-    seen.add(key)
-    const raw = stripYamlComment(match[2] ?? '').trim()
+    fieldLines[key] = i + 1
+    const raw = stripYamlComment(match[3] ?? '').trim()
+    if (key === 'metadata' || (key === 'allowed-tools' && !raw)) {
+      const entries = []
+      let indent = -1
+      while (!raw && i + 1 < closingIndex && /^(?:\s|#|$)/.test(lines[i + 1])) {
+        const child = stripYamlComment(lines[++i])
+        if (!child.trim()) continue
+        if (indent < 0) indent = child.search(/\S/)
+        if (key === 'metadata' && (child.search(/\S/) !== indent || !validPair(child))) invalidMetadataLine ??= i + 1
+        entries.push(child.trim().replace(/^-\s+/, ''))
+      }
+      if (key === 'metadata' && !entries.length && !validFlowMap(raw)) invalidMetadataLine ??= fieldLines[key]
+      if (key === 'allowed-tools') toolList = true
+      fields[key] = raw || entries.join(' ')
+      continue
+    }
     if (/^[>|][-+]?$/.test(raw)) {
       const block = []
       while (i + 1 < closingIndex && /^(?:\s|$)/.test(lines[i + 1])) block.push(lines[++i].trim())
       fields[key] = block.join(raw[0] === '>' ? ' ' : '\n').trim()
     } else {
-      if (['name', 'slug', 'description', 'risk_level'].includes(key) &&
-          (/^["']/.test(raw) ? raw.length === 1 || raw.at(-1) !== raw[0] : /^[[{]|:\s/.test(raw))) {
+      if (key === 'allowed-tools' && raw.startsWith('[')) toolList = true
+      if ((['name', 'slug', 'description', 'license', 'compatibility', 'risk_level'].includes(key) ||
+          (key === 'allowed-tools' && !toolList)) && raw && !isString(raw)) {
         problems.push({ line: i + 1, message: 'Use one quoted string for "' + key + '" and close both quotes.' })
       }
       fields[key] = parseScalar(raw)
@@ -91,6 +144,7 @@ export function parseFrontmatter(content: string): ParsedFrontmatter {
     hasBlock: true,
     hasOpeningDelimiter: true,
     fields, problems,
+    lines: fieldLines, bodyLine: closingIndex + 2, toolList, invalidMetadataLine,
     body: lines.slice(closingIndex + 1).join('\n'),
   }
 }

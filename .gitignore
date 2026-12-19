@@ -1,5 +1,9 @@
 node_modules/
-dist/
+dist/*
+!dist/*.js
+!dist/*.d.ts
+*.map
+skill-audit.sarif
 *.log
 .env
 .env.local

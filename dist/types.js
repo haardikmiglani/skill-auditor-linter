@@ -1,3 +1,4 @@
+export const TARGETS = ['spec', 'claude', 'cursor', 'codex'];
 export const AGENT_TARGETS = [
     { id: 'claude-code', label: 'Claude Code', skillsDir: '.claude/skills' },
     { id: 'cursor', label: 'Cursor', skillsDir: '.cursor/skills' },
@@ -23,6 +24,5 @@ export const RISK_LEVEL_META = {
         description: 'Connects to external web endpoints or third-party APIs.',
     },
 };
-export const DEFAULT_MAX_TOKENS = 4000;
+export const DEFAULT_MAX_TOKENS = 5000;
 export const DEFAULT_MIN_SCORE = 70;
-//# sourceMappingURL=types.js.map

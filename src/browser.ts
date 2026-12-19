@@ -1,14 +1,18 @@
 /**
  * Browser-safe entry point for the shared auditor. This module deliberately
- * exports only pure analysis functions and types; filesystem/CLI code stays in
- * src/index.ts.
+ * exports only pure analysis functions and types.
  */
 export {
   auditSkill,
   auditSkillFiles,
+  formatAuditResult,
+  printAuditSummary,
   DEFAULT_MAX_TOKENS,
   DEFAULT_MIN_SCORE,
 } from './audit.js'
+export { lintContent, fixSkill } from './lint.js'
+export { RULES, type RuleId } from './rules.js'
+export { toSarif } from './sarif.js'
 export type {
   AuditIssue,
   AuditOptions,
@@ -16,4 +20,6 @@ export type {
   AuditSeverity,
   AgentTargetId,
   RiskLevel,
+  Target,
+  RuleSetting,
 } from './types.js'

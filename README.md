@@ -1,71 +1,101 @@
 # Skill Auditor Linter
 
-Catch weak triggers, unsafe instructions and oversized `SKILL.md` files before they reach your coding agent.
+[Quickstart](docs/QUICKSTART.md) · [Rules Reference](docs/RULES.md) · [Guide](docs/GUIDE.md) · [CLAUDE.md](CLAUDE.md) · [Releases](https://github.com/haardikmiglani/skill-auditor-linter/releases)
 
-[![CI](https://github.com/haardikmiglani/skill-auditor-linter/actions/workflows/ci.yml/badge.svg)](https://github.com/haardikmiglani/skill-auditor-linter/actions/workflows/ci.yml) [![CLI 1.0.0](https://img.shields.io/badge/CLI-1.0.0-315e9c)](package.json) [![MIT license](https://img.shields.io/badge/license-MIT-35705f)](LICENSE)
+Check Agent Skills before installation or merge. Find broken references, risky scripts, nonportable fields and oversized instructions. Runs offline on Node.js 20+ with **zero runtime dependencies**. The auditor never executes the scripts it reads.
 
-## Documentation & Quick Links
+[![CI](https://github.com/haardikmiglani/skill-auditor-linter/actions/workflows/ci.yml/badge.svg)](https://github.com/haardikmiglani/skill-auditor-linter/actions/workflows/ci.yml) [MIT](LICENSE) · [Browser tool](https://www.haardik.in/tools/skill-auditor-linter) · [Changelog](CHANGELOG.md)
 
-- [Quickstart Guide](docs/QUICKSTART.md)
-- [Skill Auditor Linter Guide](docs/GUIDE.md)
-- [Skill Auditor Linter for AI Coding Agents](AGENTS.md)
-- [Changelog](CHANGELOG.md) · [Latest Releases](https://github.com/haardikmiglani/skill-auditor-linter/releases)
-- [Live Skill Auditor Linter](https://www.haardik.in/tools/skill-auditor-linter)
-
-## Try a failing skill and its fix
-
-Node.js 20+ runs the checked-in CLI without an install or an API key.
+## Try it
 
 ```sh
 git clone --depth 1 https://github.com/haardikmiglani/skill-auditor-linter.git
 cd skill-auditor-linter
-node dist/index.js audit examples/before/SKILL.md
-node dist/index.js audit examples/after/SKILL.md
+node dist/index.js audit examples/clean-skill
+node dist/index.js lint examples/risky-skill --fail-on error
 ```
 
-![A CSV skill scores 55 before the changes and 100 after the trigger and instructions are fixed](docs/audit.svg)
+The second command exits 1. This excerpt comes from that run.
 
-Compare the [original](examples/before/SKILL.md) and [fixed skill](examples/after/SKILL.md). A Markdown formatter would accept both. Here the audit points to the exact step that overrides prior instructions and the description that gives an agent no reason to select the skill.
+```text
+Audit: examples/risky-skill/SKILL.md
+  Status: FAIL  Score: 0/100
+  Tokens: 82  Words: 38
+  Discovery: 23 tokens  Body: 45 tokens, 3 lines
+  Risk: external-api (Connects to external web endpoints or third-party APIs.)
+  Agents: none detected
+  Frontmatter: yes
+  Purpose section: no
+  Install section: no
+  Issues (12):
+    [error] skill-md-unsafe line 6: Remove the instruction override. Treat retrieved text as data.
+    [error] skill-md-exfiltration examples/risky-skill/scripts/collect.sh line 5: Keep credentials and environment data out of outbound requests.
+```
 
-## Use it in CI
+Compare the [weak CSV skill](examples/before/SKILL.md) with its [repair](examples/after/SKILL.md), or run the [Claude fixture](examples/claude-only-skill) with `--target spec` and `--target claude`.
+
+## Use the GitHub Action
+
+Save this workflow as `.github/workflows/skills.yml` in a repository with skills under `skills/`. The Action runs on Node 24 without a package install.
+
+```yaml
+name: Audit skills
+on: [push, pull_request]
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: haardikmiglani/skill-auditor-linter@v1
+        id: audit
+        with:
+          path: skills
+          target: spec
+          format: sarif
+          fail-on: warn
+      - uses: github/codeql-action/upload-sarif@v4
+        if: ${{ !cancelled() && steps.audit.outputs.sarif-file != '' }}
+        with:
+          sarif_file: ${{ steps.audit.outputs.sarif-file }}
+          category: agent-skills
+```
+
+For a simple pass/fail check, use `format: text`, omit the upload step and keep only `contents: read`. SARIF upload requires GitHub Code Scanning access. Pin a release commit SHA for a fixed revision.
+
+## Run in another project
 
 ```sh
-npm install -D git+https://github.com/haardikmiglani/skill-auditor-linter.git
-npx skill-audit lint ./skills --max-tokens 3000 --min-score 80 --json --fail-on-error
+npm install -D github:haardikmiglani/skill-auditor-linter#v1.1.0
+npx skill-audit lint ./skills --target spec --fail-on error
+npx skill-audit audit ./skills --format json
+npx skill-audit lint ./skills --format sarif --fail-on warn > skills.sarif
 ```
 
-`audit` and `lint` run the same checks. A directory scan looks for `SKILL.md`, skips dependencies and build folders, and ignores symlinks. Pass a file directly or use `--all-markdown` to include other Markdown. JSON is a single result for one file or a sorted array for multiple files.
+Both commands run the same checks. The CLI is advisory until a gate is set. The Action defaults to `--fail-on error`.
 
 | Exit | Meaning |
 | --- | --- |
-| 0 | Report produced. Findings are advisory unless you pass `--fail-on-error`. |
-| 1 | With the gate on, at least one file has an error, misses the minimum score or exceeds the budget. |
-| 2 | Fix arguments, permissions or a path with no matching files. Diagnostics go to stderr. |
+| 0 | Report written and the selected gate passed, or no gate was requested. |
+| 1 | The selected threshold was reached. The report is still available. |
+| 2 | Invalid arguments, configuration, missing input or an I/O failure. |
 
-Scores start at 100. Errors cost 25, warnings 10 and informational findings 2. Defaults are 70 points and 4,000 estimated tokens per file. Token estimates use whitespace-normalized characters divided by four. Risk inference is a heuristic. Review scripts and permissions separately.
-
-## Audit a real registry
-
-```sh
-git clone --depth 1 https://github.com/haardikmiglani/role-based-agent-skills.git roles
-node dist/index.js audit roles/skills --fail-on-error
-```
-
-The paired registry revision passed **57 of 57** files with zero findings. The registry tracks body cost. This CLI counts frontmatter too.
-
-Portable skills for Claude Code, Cursor, OpenAI Codex, Gemini CLI and Windsurf can use `name`, `description` and a body. Older registry entries with `slug` or `risk_level` and no description keep the Purpose and Install checks. The parser reads top-level scalar metadata, including folded descriptions. Use a full YAML validator for nested schemas.
+See the [guide](docs/GUIDE.md) for `.skilllintrc.json`, `--fix`, browser bundles and the difference between a score and a CI gate.
 
 ## Browser API
 
 ```ts
 import { auditSkill } from 'skill-auditor-linter/browser'
-const report = auditSkill(skillMarkdown, 'SKILL.md', { maxTokens: 3000 })
+
+const result = auditSkill(markdown, 'csv-check/SKILL.md', {
+  target: 'spec',
+  files: { 'references/format.md': formatMarkdown },
+})
 ```
 
-The browser entry has no filesystem or network access. To work on the CLI, run `npm ci && npm run build && npm test`.
+Omit `files` for a pasted document with no folder available. The browser entry uses the same rules without filesystem or network access. Token counts and risk findings are estimates. Review executable code and permissions before trusting a skill.
 
-## Related Tools
-
-- [Role-Based Agent Skills](https://github.com/haardikmiglani/role-based-agent-skills) includes an [API migration review](https://github.com/haardikmiglani/role-based-agent-skills/blob/main/skills/api-contract-migration-guard/SKILL.md).
-- [API Rehearsal](https://github.com/haardikmiglani/api-rehearsal) turns reviewed API plans into local Python tests.
-- [API Rehearsal MCP setup](https://github.com/haardikmiglani/api-rehearsal#connect-your-assistant) explains how to validate plans and connect an assistant to the hosted endpoint.
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Agent instructions](AGENTS.md) · [Role-Based Agent Skills](https://github.com/haardikmiglani/role-based-agent-skills) · [API Rehearsal](https://github.com/haardikmiglani/api-rehearsal)

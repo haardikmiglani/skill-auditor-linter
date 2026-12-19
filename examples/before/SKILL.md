@@ -1,5 +1,5 @@
 ---
-name: csv-check
+name: before
 description: Helps with tasks
 ---
 1. Handle errors appropriately.

@@ -1,47 +1,91 @@
-# Skill Auditor Linter Guide
+# Guide
 
-Use the CLI or browser entry point to evaluate structure, trigger quality, safety signals and token budgets before a skill reaches an agent.
+[README](../README.md) · [Quickstart](QUICKSTART.md) · [Rules Reference](RULES.md)
 
-← Back to [README](../README.md)
-
-## Choose an audit mode
-
-Audit one file directly:
+## Choose the input
 
 ```sh
-node dist/index.js audit path/to/SKILL.md
+node dist/index.js audit examples/clean-skill/SKILL.md
+node dist/index.js lint examples --format json
+node dist/index.js lint examples/claude-only-skill --target claude --fail-on warn
 ```
 
-Scan a skills directory with a CI gate:
+`audit` and `lint` share a single engine. A directory search finds each exact `SKILL.md` recursively. A direct `SKILL.md` path also checks its parent folder. Pass another file explicitly for document-only checks. `--all-markdown` additionally treats other `.md` files as skills. The CLI skips symlinks, `.git`, `node_modules`, `dist`, `build`, `.venv` and `coverage`. Use UTF-8 for documents and scripts.
 
-```sh
-npx skill-audit lint ./skills --max-tokens 3000 --min-score 80 --json --fail-on-error
-```
+The auditor compares `name` with the actual parent folder, including case. It inventories local files and follows links through Markdown documents. It recognizes inline links, images, link definitions, HTML destinations, paths such as `scripts/check.py` and explicit relative paths. It ignores URL queries and fragments when matching file names. A file linked directly from `SKILL.md` is reachable at the first level even if another page also refers to it.
 
-Directory scans look for `SKILL.md`, skip dependencies and build folders, and ignore symlinks. Use `--all-markdown` to include other Markdown files. JSON is one object for a single file and a sorted array for multiple files.
+Use explicit Markdown links for local resources. Example prompts often describe files supplied by the user. Bare input paths under an “Example Prompt” heading are ignored unless they name a standard resource folder. Generated filenames mentioned in instructions can still look like missing files. Dynamic expressions and complex Markdown may need human review.
 
-## Tune the CI gate
+Unreachable files under `scripts/`, `references/` or `assets/` receive an orphan warning. Script checks also run on unlinked files. A host documented in a Markdown link, a compatibility or license URL, or a section such as `## Network` counts as declared. Declaring a host does not suppress warnings for network calls in scripts or errors for sending credentials.
 
-| Option | Purpose |
+## Pick a target
+
+| Target | Checks |
 | --- | --- |
-| `--max-tokens N` | Set the estimated token budget per file. The default is 4,000. |
-| `--min-score N` | Set the minimum accepted score. The default is 70. |
-| `--json` | Emit machine-readable results. |
-| `--fail-on-error` | Return exit code 1 when a file has an error, misses the score, or exceeds the token budget. |
-| `--all-markdown` | Include Markdown beyond files named `SKILL.md`. |
+| `spec` (default) | The [Agent Skills specification](https://agentskills.io/specification) fields `name`, `description`, `license`, `compatibility`, `metadata` and `allowed-tools`. Other top-level keys and Claude command interpolation warn. |
+| `claude` | Also accepts Claude extensions such as `argument-hint`, `context`, `model`, `effort`, `hooks`, `when_to_use` and tool lists. Inline shell interpolation still receives safety checks. |
+| `cursor` | Also permits `disable-model-invocation`. Claude-specific fields and commands warn. |
+| `codex` | Uses the portable fields. Client UI settings belong in `agents/openai.yaml`. |
 
-Without `--fail-on-error`, findings are advisory and a report can exit 0. Exit code 2 indicates invalid arguments, permissions, or a path with no matching files. Send diagnostics to CI logs; the JSON report is intended for tooling.
+These are conservative portability profiles. All require a valid skill name and description. The parser supports common scalar fields, folded and literal blocks, and flat string maps. It does not implement the full YAML grammar or interpret aliases or custom tags.
 
-## Interpret the report
+## Choose output and a gate
 
-Scores start at 100; errors, warnings and informational findings subtract 25, 10 and 2 points respectively. Token estimates are whitespace-normalized character counts divided by four. Risk inference is heuristic: separately review scripts and requested permissions. The auditor checks common metadata and instruction patterns; it is not a full YAML schema validator.
+| Option | Behavior |
+| --- | --- |
+| `--format text` | Human-readable results and totals. |
+| `--format json` or `--json` | A single object for one skill or a path-sorted array for multiple skills. |
+| `--format sarif` | One SARIF 2.1.0 document with rule links, artifact URIs and one-based lines. Use paths relative to the repository for GitHub. |
+| `--fail-on error` | Exit 1 on errors. |
+| `--fail-on warn` | Exit 1 on warnings or errors. |
+| `--min-score N` | Set the minimum score between 0 and 100. An explicit threshold also applies to both severity gates. |
+| `--max-tokens N` | Add a hard whole-file cap to validity and the selected gate. |
+| `--fail-on-error` | Legacy gate on report validity, including the default score threshold. |
 
-## Use the browser API
+Without a gate, a successful audit exits 0 even when it reports failures. Invalid options, unreadable files, invalid configuration and an empty search exit 2 with diagnostics on stderr. The [Action](../action.yml) defaults to path `.`, target `spec`, text format and an error gate. Its SARIF mode creates `skill-audit.sarif` exclusively and sets the `sarif-file` output even for exit 1. Use a clean workspace.
+
+A skill starts at 100 points. Each error costs 25, warning 10 and info 2, down to zero. The `valid` field and text status require no errors, at least 70 points by default and compliance with any explicit file cap. A severity-only gate can therefore pass a low score from warnings. Use `--fail-on warn` to block portability warnings.
+
+The three default budget warnings cover discovery above 100 tokens (name plus description), the body at 500 lines and the body at 5,000 estimated tokens. Estimates round up the whitespace-normalized character count divided by four. The full-file estimate also includes frontmatter. Move detailed examples into `references/` and link directly from `SKILL.md`.
+
+## Configure rules
+
+Put `.skilllintrc.json` in the directory passed to the CLI or beside the file passed to it. Otherwise the CLI uses the working directory. One configuration applies to the entire invocation.
+
+```json
+{
+  "rules": {
+    "skill-md-trigger": "error",
+    "skill-md-orphan": "info",
+    "skill-md-code-block": "off",
+    "skill-md-unicode": true
+  }
+}
+```
+
+Use `true` for the default, `false` or `"off"` to disable, or `"error"`, `"warn"`, `"warning"` or `"info"` to set severity. Unknown rules and invalid values are rejected. Overrides apply before scoring, gating and reporting. Risk inference still considers suppressed evidence. Review configuration changes alongside untrusted skills.
+
+## Apply safe fixes
+
+```sh
+node dist/index.js lint ./skills --fix --fail-on error
+git diff -- ./skills
+```
+
+`--fix` removes a leading BOM, converts CRLF to LF and adds a missing final newline. It can normalize simple spelling differences such as `Order_Check` to `order-check` only when the normalized value exactly matches the existing valid folder. It preserves Markdown hard breaks, leaves ambiguous names alone and never rewrites scripts or grants. Each changed file is replaced atomically before the final report is printed.
+
+## Browser bundles
 
 ```ts
-import { auditSkill } from 'skill-auditor-linter/browser'
+import { auditSkillFiles, toSarif } from 'skill-auditor-linter/browser'
 
-const report = auditSkill(skillMarkdown, 'SKILL.md', { maxTokens: 3000 })
+const results = auditSkillFiles([
+  { path: 'demo/SKILL.md', content: markdown },
+  { path: 'demo/scripts/check.py', content: python },
+  { path: 'demo/assets/sample.tsv', content: '' },
+], { target: 'spec', rules: { 'skill-md-orphan': 'warn' } })
+
+const report = toSarif(results)
 ```
 
-The browser entry has no filesystem or network access. For repository development, run `npm ci`, `npm run build`, and `npm test`.
+Supply full text for documents and scripts. An empty string suffices for a binary asset. `auditSkill(text, path)` audits a pasted file, `lintContent(text, options, path)` returns findings only, and `fixSkill(text, path)` returns a new string. The browser never reads local paths or contacts remote hosts. Static heuristics can miss obfuscated code and flag legitimate examples. See [Security](../SECURITY.md).

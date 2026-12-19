@@ -3,12 +3,17 @@ export type AgentTargetId = 'claude-code' | 'cursor' | 'gemini-cli' | 'codex' | 
 export type RiskLevel = 'read-only' | 'file-write' | 'shell-exec' | 'external-api'
 
 export type AuditSeverity = 'error' | 'warning' | 'info'
+export const TARGETS = ['spec', 'claude', 'cursor', 'codex'] as const
+export type Target = typeof TARGETS[number]
+export type RuleSetting = AuditSeverity | 'warn' | 'off' | boolean
+export type Format = 'text' | 'json' | 'sarif'
 
 export interface AuditIssue {
   rule: string
   severity: AuditSeverity
   message: string
   line?: number
+  filePath?: string
   context?: string
 }
 
@@ -18,6 +23,9 @@ export interface AuditResult {
   issues: AuditIssue[]
   score: number
   tokenCount: number
+  metadataTokens: number
+  bodyTokens: number
+  bodyLines: number
   wordCount: number
   riskLevel: RiskLevel
   riskLevelSource?: 'declared' | 'inferred'
@@ -31,19 +39,12 @@ export interface AuditOptions {
   maxTokens?: number
   minScore?: number
   failOnError?: boolean
-  outputFormat?: 'text' | 'json'
-}
-
-export interface LintRule {
-  id: string
-  name: string
-  description: string
-  severity: AuditSeverity
-  check: (content: string, lines: string[], context?: {
-    frontmatter: import('./frontmatter.js').ParsedFrontmatter
-    maxTokens: number
-    tokens: number
-  }) => AuditIssue[]
+  outputFormat?: Format
+  target?: Target
+  directoryName?: string
+  rules?: Record<string, RuleSetting>
+  /** Resource paths relative to SKILL.md. Omit for a standalone document. */
+  files?: Readonly<Record<string, string>>
 }
 
 export interface AgentTargetMeta {
@@ -79,5 +80,5 @@ export const RISK_LEVEL_META: Record<RiskLevel, { label: string; description: st
   },
 }
 
-export const DEFAULT_MAX_TOKENS = 4000
+export const DEFAULT_MAX_TOKENS = 5000
 export const DEFAULT_MIN_SCORE = 70

@@ -27,8 +27,17 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Verify checked-in CLI and browser distribution
+        run: git diff --exit-code -- dist
+
       - name: Run tests
         run: npm test
 
       - name: Check the local CLI against the sample skill
         run: npm exec --offline -- skill-audit audit SKILL.md --fail-on-error
+
+      - uses: ./
+        with:
+          path: examples/clean-skill
+          fail-on: warn
+          format: sarif

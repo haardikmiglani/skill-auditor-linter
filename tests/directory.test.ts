@@ -1,0 +1,84 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { auditPath } from '../src/files.js'
+import { auditSkill } from '../src/browser.js'
+
+const source = '---\nname: check\ndescription: Check rows before import.\n---\n'
+const audit = (body: string, files: Record<string, string>) => auditSkill(source + body, 'check/SKILL.md', { files })
+
+test('distinguishes skill resources from example user inputs, CLI arguments and amounts', () => {
+  const report = audit('Run `scripts/width.py --dry-run`. Report `$0.00`.\n## Example Prompt\nRead `docs/vendor.csv` and ./inputs/orders.csv.', {
+    'scripts/width.py': 'print(0)',
+  })
+  assert.deepEqual(report.issues, [])
+  assert.equal(audit('## Example Prompt\nSee [the guide](references/missing.md)', {}).issues[0].rule, 'skill-md-reference')
+  assert.equal(auditSkill(source.replace('name:', 'license: LICENSE.txt\nname:') + 'Read rows.', 'SKILL.md', { files: {} }).issues[0].rule, 'skill-md-reference')
+})
+
+test('checks links, images, definitions, inline files and bare resource paths with case and source lines', () => {
+  const report = audit([
+    '[guide](references/My%20Notes.md#setup "Title")',
+    '![sample](<assets/my table.png>)',
+    '[data]: assets/input.tsv?raw=1',
+    'Read `./notes.txt`. Run `node scripts/check.js`.',
+    'See scripts/absent.py, and `assets/Input.tsv`.',
+    '[Missing](policy.md) [jump](#heading) [email](mailto:ops@example.org)',
+    '<img src="assets/missing.png">',
+  ].join('\r\n'), {
+    'references/My Notes.md': 'Inspect input.',
+    'assets/my table.png': '', 'assets/input.tsv': '', 'notes.txt': '', 'scripts/check.js': '',
+  })
+  assert.deepEqual(report.issues.map(i => [i.rule, i.line]), [9, 9, 10, 11].map(n => ['skill-md-reference', n]))
+  assert.deepEqual(report.issues.filter(i => i.line === 9).map(i => i.message.split(' ')[1]).sort(),
+    ['assets/Input.tsv.', 'scripts/absent.py.'])
+})
+
+test('cycles terminate, direct links win, and relative links resolve from the referring document', () => {
+  const report = audit('[A](references/a.md) [B](references/b.md)', {
+    'references/a.md': '[B](b.md)\n[C](nested/c.md)\n[Asset](../assets/icon.svg)',
+    'references/b.md': '[A](a.md)\n[Home](../SKILL.md)',
+    'references/nested/c.md': '[Cycle](../a.md)\n[Missing](other.md)',
+    'assets/icon.svg': '', 'references/old.md': 'Unused',
+  })
+  const locations = (rule: string) => report.issues.filter(i => i.rule === rule).map(i => [i.filePath, i.line])
+  assert.deepEqual(locations('skill-md-reference-depth'), [['check/references/a.md', 2], ['check/references/a.md', 3]])
+  assert.deepEqual(locations('skill-md-orphan'), [['check/references/old.md', 1]])
+  assert.deepEqual(locations('skill-md-reference'), [['check/references/nested/c.md', 2]])
+})
+
+test('escaped and percent-encoded paths stay outside the resource lookup', () => {
+  const report = audit('[a](../secret) [b](%2e%2e%2fsecret) [c](..%5csecret)', {})
+  assert.deepEqual(report.issues.map(i => i.rule), Array(3).fill('skill-md-reference-escape'))
+})
+
+test('walks nested skills, ignores symlinks, scans orphan scripts and never executes them', t => {
+  const root = mkdtempSync(join(tmpdir(), 'audit-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const dir = join(root, 'check')
+  mkdirSync(join(dir, 'scripts', 'lib'), { recursive: true })
+  writeFileSync(join(dir, 'SKILL.md'), source + 'Use [linked](scripts/link.sh) and [nested](child/info.md).')
+  writeFileSync(join(root, 'outside'), 'rm -rf DIR')
+  symlinkSync(join(root, 'outside'), join(dir, 'scripts/link.sh'))
+  symlinkSync(dir, join(dir, 'loop'))
+  const marker = join(root, 'executed')
+  const script = join(dir, 'scripts/lib/run.sh')
+  writeFileSync(script, `touch "${marker}"\neval "$1"\n`, { mode: 0o755 })
+  for (const folder of ['child', 'node_modules', 'dist']) {
+    mkdirSync(join(dir, folder))
+    writeFileSync(join(dir, folder, 'SKILL.md'), source.replace('name: check', 'name: ' + folder) + 'Read the table.')
+  }
+  writeFileSync(join(dir, 'child/info.md'), 'Not bundled with the parent.')
+  const reports = auditPath(root, {}, false, false)
+  assert.equal(reports.length, 2)
+  const report = reports.find(r => r.filePath === join(dir, 'SKILL.md'))!
+  assert.deepEqual(report.issues.map(i => i.rule), ['skill-md-reference', 'skill-md-reference', 'skill-md-orphan', 'skill-md-shell'])
+  assert.equal(report.issues.at(-1)?.filePath, script)
+  assert.equal(report.issues.at(-1)?.line, 2)
+  assert.deepEqual(auditPath(join(dir, 'SKILL.md'), {}, false, false), [report])
+  assert.equal(existsSync(marker), false)
+  assert.throws(() => auditPath(join(dir, 'scripts/link.sh'), {}, false, true))
+  assert.equal(readFileSync(join(root, 'outside'), 'utf8'), 'rm -rf DIR')
+})

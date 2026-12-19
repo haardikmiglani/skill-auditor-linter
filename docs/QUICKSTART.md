@@ -1,29 +1,33 @@
-# Quickstart Guide
+# Quickstart
 
-Run the checked-in SKILL.md auditor without credentials, compare a weak fixture with its repaired version, and see the findings and score change.
+[README](../README.md) · [Rules Reference](RULES.md) · [Guide](GUIDE.md)
 
-← Back to [README](../README.md)
-
-## Requirements
-
-- Node.js 20 or newer
-- Git
-
-## Run the two example audits
+Use Git and Node.js 20 or newer. The repository includes the compiled CLI.
 
 ```sh
 git clone --depth 1 https://github.com/haardikmiglani/skill-auditor-linter.git
 cd skill-auditor-linter
-node dist/index.js audit examples/before/SKILL.md
-node dist/index.js audit examples/after/SKILL.md
+node dist/index.js audit examples/before
+node dist/index.js audit examples/after
 ```
 
-The first report identifies issues in the intentionally weak skill. The repaired example reaches a score of 100. Neither command needs an API key or installs dependencies.
+The first skill scores 55 for an instruction override, a generic trigger and an ambiguous step. The repaired skill scores 100.
 
-## Audit your own skills
+## Compare profiles and gates
 
 ```sh
-node dist/index.js lint ./skills --max-tokens 3000 --min-score 80 --json --fail-on-error
+node dist/index.js lint examples/clean-skill --fail-on warn
+node dist/index.js audit examples/claude-only-skill --target claude --fail-on warn
+node dist/index.js audit examples/claude-only-skill --target spec --fail-on warn
+node dist/index.js lint examples/risky-skill --format sarif --fail-on error > skill-audit.sarif
 ```
 
-Use `audit` for a single file or `lint` for a directory. Add `--all-markdown` when the directory contains Markdown files that are not named `SKILL.md`. See the [full guide](GUIDE.md) for exit codes and CI use.
+The first two pass. The last two intentionally exit 1. The final command still writes a SARIF report that identifies the script and line for each dangerous operation.
+
+## Audit your project
+
+```sh
+node dist/index.js lint /path/to/skills --format json --fail-on error
+```
+
+Inspect findings before running a new skill. See the [Action example](../README.md#use-the-github-action) to run on every pull request.
