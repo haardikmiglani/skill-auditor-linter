@@ -4,6 +4,14 @@ Catch weak triggers, unsafe instructions and oversized `SKILL.md` files before t
 
 [![CI](https://github.com/haardikmiglani/skill-auditor-linter/actions/workflows/ci.yml/badge.svg)](https://github.com/haardikmiglani/skill-auditor-linter/actions/workflows/ci.yml) [![CLI 1.0.0](https://img.shields.io/badge/CLI-1.0.0-315e9c)](package.json) [![MIT license](https://img.shields.io/badge/license-MIT-35705f)](LICENSE)
 
+## Documentation & Quick Links
+
+- [Quickstart Guide](docs/QUICKSTART.md)
+- [Skill Auditor Linter Guide](docs/GUIDE.md)
+- [Skill Auditor Linter for AI Coding Agents](AGENTS.md)
+- [Changelog](CHANGELOG.md) · [Latest Releases](https://github.com/haardikmiglani/skill-auditor-linter/releases)
+- [Live Skill Auditor Linter](https://www.haardik.in/tools/skill-auditor-linter)
+
 ## Try a failing skill and its fix
 
 Node.js 20+ runs the checked-in CLI without an install or an API key.
@@ -60,4 +68,4 @@ The browser entry has no filesystem or network access. To work on the CLI, run `
 
 - [Role-Based Agent Skills](https://github.com/haardikmiglani/role-based-agent-skills) includes an [API migration review](https://github.com/haardikmiglani/role-based-agent-skills/blob/main/skills/api-contract-migration-guard/SKILL.md).
 - [API Rehearsal](https://github.com/haardikmiglani/api-rehearsal) turns reviewed API plans into local Python tests.
-- [API Rehearsal MCP](https://github.com/haardikmiglani/api-rehearsal#connect-your-assistant) validates a plan and packages a kit for a connected assistant.
+- [API Rehearsal MCP setup](https://github.com/haardikmiglani/api-rehearsal#connect-your-assistant) explains how to validate plans and connect an assistant to the hosted endpoint.
