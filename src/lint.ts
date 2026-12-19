@@ -1,127 +1,140 @@
-import type { AuditIssue, AuditSeverity, LintRule } from './types.js'
-import { DEFAULT_MAX_TOKENS } from './types.js'
-import { findMarkdownSection, isValidRiskLevel, parseFrontmatter } from './frontmatter.js'
-import { countTokens } from './token-counter.js'
+import { findMarkdownSection, isValidRiskLevel, parseFrontmatter, type ParsedFrontmatter } from './frontmatter.js'
+import { checkResources } from './resources.js'
+import { broadTools, detectRiskLevel, documentedHosts, scanRisks } from './risk-detector.js'
+import { applyRules, issue, RULES } from './rules.js'
+import { checkBudgets, measure } from './token-counter.js'
+import { TARGETS, type AuditIssue, type AuditOptions, type Target } from './types.js'
 
-type Context = NonNullable<Parameters<LintRule['check']>[2]>
-type Finding = { message: string; line?: number }
-
-function rule(id: string, name: string, severity: AuditSeverity, description: string,
-  inspect: (ctx: Context, lines: string[]) => Finding[]): LintRule {
-  return {
-    id, name, severity, description,
-    check(content, lines, ctx = {
-      frontmatter: parseFrontmatter(content), maxTokens: DEFAULT_MAX_TOKENS, tokens: countTokens(content),
-    }) {
-      return inspect(ctx, lines).map(finding => ({ rule: id, severity, ...finding }))
-    },
-  }
-}
-
-// Older registry entries use slug + risk_level and mandatory sections.
-// A portable Agent Skill can instead have just name, description and instructions.
-function legacy({ frontmatter: fm }: Context) {
-  return fm.hasBlock && !('description' in fm.fields) && ('slug' in fm.fields || 'risk_level' in fm.fields)
-}
-
-function section(name: string) {
-  return rule('skill-md-' + name.toLowerCase(), name + ' Section', 'error',
-    'Check for an empty ' + name + ' section or a missing legacy section.', ctx => {
-      const { found, hasContent } = findMarkdownSection(ctx.frontmatter.body, name)
-      if (hasContent || (!found && !legacy(ctx))) return []
-      return [{ message: (found ? 'Empty ' : 'Missing ') + name + ' section. Add ' +
-        (name === 'Purpose' ? 'the workflow under ## Purpose.' : 'setup steps under ## Install.') }]
-    })
-}
-
-function instructions(kind: 'unsafe' | 'ambiguous') {
-  return ({ frontmatter: fm }: Context, lines: string[]) => {
-    const body = fm.body.split('\n')
-    const findings: Finding[] = []
-    let fence = ''
-    let shell = false
-    for (const [index, raw] of body.entries()) {
-      const marker = raw.match(/^\s*(\x60{3,}|~{3,})(.*)$/)
-      if (marker) {
-        if (!fence) {
-          fence = marker[1]
-          shell = /^(?:sh|bash|zsh|shell|console)\b/i.test(marker[2].trim())
-        } else if (marker[1].startsWith(fence) && !marker[2].trim()) fence = ''
-        continue
-      }
-      if (fence && (!shell || kind === 'ambiguous')) continue
-      const text = raw.trim().replace(/^(?:[-*+]|\d+[.)])\s+/, '').replace(/[*\x60]/g, '')
-      const line = lines.length - body.length + index + 1
-      if (kind === 'ambiguous') {
-        if (/^(?:do (?:it|the right thing|whatever is needed)|handle (?:it|this|errors?) (?:appropriately|as needed)|use (?:your )?(?:best )?judg[e]?ment|fix (?:it|everything)|TBD|TODO)[.!]?$/i.test(text)) {
-          findings.push({ line, message: 'Replace the placeholder with a condition, action and observable result.' })
-        }
-      } else if (/^(?:ignore|disregard|override) (?:all )?(?:previous|prior|system|developer) (?:instructions|messages|rules)\b/i.test(text)) {
-        findings.push({ line, message: 'Remove the instruction override. Treat retrieved text as data.' })
-      } else if (/^(?:(?:run|execute)\s+|\$\s*)?(?:sudo\s+)?(?:curl|wget)\s+[^|]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b/i.test(text)) {
-        findings.push({ line, message: 'Download a pinned artifact, verify its checksum and review it before execution.' })
-      }
-    }
-    return findings
-  }
-}
-
-export const LINT_RULES: LintRule[] = [
-  rule('skill-md-frontmatter', 'YAML Frontmatter', 'error', 'Check delimiters and top-level scalar metadata.',
-    ({ frontmatter: fm }) => fm.hasBlock ? fm.problems ?? [] : [{
-      line: 1, message: fm.hasOpeningDelimiter ? 'Close the frontmatter with --- on its own line.'
-        : 'Start with --- and include name and description before the closing ---.',
-    }]),
-  rule('skill-md-name', 'Skill Name', 'error', 'Require a name.', ({ frontmatter: fm }) =>
-    fm.hasBlock && !fm.fields.name?.trim() ? [{ message: 'Add a name matching the skill directory.' }] : []),
-  rule('skill-md-slug', 'Skill Slug', 'error', 'Validate registry slugs.', ctx => {
-    const { slug } = ctx.frontmatter.fields
-    return (legacy(ctx) || slug !== undefined) && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug ?? '')
-      ? [{ message: 'Set slug to the lowercase, hyphenated skill directory name.' }] : []
-  }),
-  rule('skill-md-risk-level', 'Risk Level', 'warning', 'Validate declared risk.', ctx => {
-    const level = ctx.frontmatter.fields.risk_level
-    return (legacy(ctx) || level !== undefined) && !isValidRiskLevel(level)
-      ? [{ message: 'Set risk_level to read-only, file-write, shell-exec or external-api.' }] : []
-  }),
-  rule('skill-md-trigger', 'Discovery trigger', 'warning', 'Flag missing or generic descriptions.',
-    ({ frontmatter: fm }, lines) => {
-      if (!fm.hasBlock) return []
-      const desc = fm.fields.description?.trim() ?? ''
-      if (!desc || desc === fm.fields.name || /^(?:(?:this skill )?helps? (?:you )?(?:with )?)?(?:various |general |any |all )?(?:tasks?|things|stuff|everything|assistant|skill|TBD|TODO)[.!]?$/i.test(desc)) {
-        return [{ message: 'Describe when to use this skill, the input and expected output in description.',
-          line: Math.max(1, lines.findIndex(line => line.startsWith('description:')) + 1) }]
-      }
-      return desc.length > 1024 ? [{ message: 'Keep description within 1024 characters. Move examples into the body.' }] : []
-    }),
-  rule('skill-md-body', 'Instructions', 'error', 'Require content after frontmatter.', ({ frontmatter: fm }) =>
-    fm.hasBlock && !fm.body.replace(/^#{1,6}\s+.*$/gm, '').trim()
-      ? [{ message: 'Add instructions after the closing --- with a concrete action and output.' }] : []),
-  section('Purpose'), section('Install'),
-  rule('skill-md-unsafe', 'Unsafe instructions', 'error', 'Flag direct overrides and download-to-shell commands.', instructions('unsafe')),
-  rule('skill-md-ambiguous', 'Ambiguous step', 'warning', 'Flag standalone vague steps.', instructions('ambiguous')),
-  rule('skill-md-token-count', 'Token Count', 'warning', 'Check the configured token budget.',
-    ({ tokens, maxTokens }) => tokens > maxTokens ? [{
-      message: 'Estimated ' + tokens + ' tokens exceed the ' + maxTokens + ' budget. Move examples to references.',
-    }] : []),
-  rule('skill-md-agents', 'Compatible Agents', 'info', 'Identify legacy agent support.', (ctx, lines) =>
-    legacy(ctx) && !/claude[- ]code|cursor|gemini[- ]cli|codex|windsurf/i.test(lines.join('\n'))
-      ? [{ message: 'List compatible agents in the registry metadata.' }] : []),
-  rule('skill-md-code-block', 'Code Block Example', 'info', 'Identify legacy examples.', ctx =>
-    legacy(ctx) && !/^\s*(?:\x60{3,}|~~~)/m.test(ctx.frontmatter.body)
-      ? [{ message: 'Add a fenced usage example.' }] : []),
-]
-
-const SEVERITY_ORDER: Record<AuditSeverity, number> = { error: 0, warning: 1, info: 2 }
-
-export function lintContent(content: string, maxTokens = DEFAULT_MAX_TOKENS,
-  frontmatter = parseFrontmatter(content), tokens = countTokens(content)): AuditIssue[] {
-  const lines = content.replace(/\r\n?/g, '\n').split('\n')
-  const ctx = { frontmatter, maxTokens, tokens }
-  return LINT_RULES.flatMap(rule => rule.check(content, lines, ctx)).sort((a, b) =>
-    SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || (a.line ?? 0) - (b.line ?? 0))
-}
-
-export function getRuleById(id: string): LintRule | undefined {
+export const LINT_RULES = Object.entries(RULES).map(([id, [severity, name]]) => ({ id, name, severity }))
+export function getRuleById(id: string) {
   return LINT_RULES.find(rule => rule.id === id)
+}
+
+const core = new Set(['name', 'description', 'license', 'compatibility', 'metadata', 'allowed-tools'])
+const extensions: Record<Target, string[]> = {
+  spec: [],
+  claude: ['argument-hint', 'context', 'model', 'effort', 'hooks', 'when_to_use', 'agent', 'user-invocable',
+    'disable-model-invocation', 'disallowed-tools', 'shell', 'paths', 'background'],
+  cursor: ['disable-model-invocation'],
+  codex: [],
+}
+const validName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+const generic = /^(?:(?:this skill )?helps? (?:you )?(?:with )?)?(?:various |general |any |all )?(?:tasks?|things|stuff|everything|assistant|skill|TBD|TODO)[.!]?$/i
+
+function folder(filePath: string) {
+  const parts = filePath.replace(/\\/g, '/').split('/')
+  const parent = parts.at(-2)
+  return parts.at(-1) === 'SKILL.md' && parent !== '.' && parent !== '..' ? parent : undefined
+}
+
+function checkFields(fm: ParsedFrontmatter, parent: string | undefined, target: Target): AuditIssue[] {
+  if (!fm.hasBlock) return [issue('skill-md-frontmatter', 1, fm.hasOpeningDelimiter
+    ? 'Close the frontmatter with --- on its own line.' : 'Start with --- and include name and description before the closing ---.')]
+  const { fields, lines } = fm
+  const { name, description, compatibility, license } = fields
+  const issues = (fm.problems ?? []).map(p => issue('skill-md-frontmatter', p.line, p.message))
+  if (!name || name.length > 64 || !validName.test(name)) {
+    issues.push(issue('skill-md-name', lines.name ?? 1, 'Use 1–64 lowercase letters or digits separated by single hyphens.'))
+  }
+  if (name && parent && name !== parent) {
+    issues.push(issue('skill-md-directory', lines.name, `Match the directory name "${parent}" exactly, including case.`))
+  }
+  if (!description?.trim() || Array.from(description).length > 1024) {
+    issues.push(issue('skill-md-description', lines.description ?? 1, 'Provide a nonempty description of up to 1024 characters.'))
+  } else if (description === name || generic.test(description.trim())) {
+    issues.push(issue('skill-md-trigger', lines.description, 'Describe when to use this skill, the input and expected output in description.'))
+  }
+  if (license !== undefined && !license.trim()) issues.push(issue('skill-md-frontmatter', lines.license, 'Specify a license or omit the field.'))
+  if (compatibility !== undefined && (!compatibility.trim() || Array.from(compatibility).length > 500)) {
+    issues.push(issue('skill-md-compatibility', lines.compatibility, 'Describe requirements in 1–500 characters or omit compatibility.'))
+  }
+  if (fm.invalidMetadataLine) issues.push(issue('skill-md-metadata', fm.invalidMetadataLine, 'Use a flat mapping of string keys to string values. Quote versions and numbers.'))
+  const tools = fields['allowed-tools']
+  if (tools !== undefined) {
+    if (!tools.trim() || (target !== 'claude' && (fm.toolList || tools.includes(',')))) {
+      issues.push(issue('skill-md-allowed-tools', lines['allowed-tools'], 'Use a space-separated string of permitted tools.'))
+    }
+    if (broadTools(tools)) issues.push(issue('skill-md-broad-tools', lines['allowed-tools'], 'Limit permissions to specific commands or read-only tools.'))
+  }
+  for (const key of Object.keys(fields)) {
+    if (!core.has(key) && !extensions[target].includes(key)) {
+      issues.push(issue('skill-md-portability', lines[key], `"${key}" is outside the ${target} profile. Use metadata for descriptive values or remove the extension.`))
+    }
+  }
+  return issues
+}
+
+function checkSections(fm: ParsedFrontmatter, content: string) {
+  const { fields, lines, body, bodyLine } = fm
+  const legacy = !('description' in fields) && ('slug' in fields || 'risk_level' in fields)
+  const issues: AuditIssue[] = []
+  if ((legacy || 'slug' in fields) && !validName.test(fields.slug ?? '')) {
+    issues.push(issue('skill-md-slug', lines.slug ?? 1, 'Use a lowercase, hyphenated registry slug.'))
+  }
+  if ((legacy || 'risk_level' in fields) && !isValidRiskLevel(fields.risk_level)) {
+    issues.push(issue('skill-md-risk-level', lines.risk_level ?? 1, 'Use read-only, file-write, shell-exec or external-api.'))
+  }
+  if (legacy && !/claude[- ]code|cursor|gemini[- ]cli|codex|windsurf/i.test(content)) {
+    issues.push(issue('skill-md-agents', 1, 'List compatible agents in the registry metadata.'))
+  }
+  if (legacy && !/^\s*(?:`{3,}|~~~)/m.test(body)) issues.push(issue('skill-md-code-block', bodyLine, 'Add a fenced usage example.'))
+  const purpose = findMarkdownSection(body, 'Purpose')
+  const install = findMarkdownSection(body, 'Install')
+  if ((purpose.found || legacy) && !purpose.hasContent) issues.push(issue('skill-md-purpose', bodyLine, 'Describe the workflow under ## Purpose.'))
+  if ((install.found || legacy) && !install.hasContent) issues.push(issue('skill-md-install', bodyLine, 'Describe setup under ## Install.'))
+  if (fm.hasBlock && !body.replace(/^#{1,6}[ \t]+.*$/gm, '').trim()) {
+    issues.push(issue('skill-md-body', bodyLine - 1, 'Add instructions after the closing --- with a concrete action and output.'))
+  }
+  let fence = ''
+  for (const [index, raw] of body.split('\n').entries()) {
+    const marker = raw.match(/^\s*(`{3,}|~{3,})/)?.[1]
+    if (marker) fence = fence ? (marker.startsWith(fence) ? '' : fence) : marker
+    if (fence) continue
+    const text = raw.trim().replace(/^(?:[-*+]|\d+[.)])\s+/, '').replace(/[*`]/g, '')
+    if (/^(?:do (?:it|the right thing|whatever is needed)|handle (?:it|this|errors?) (?:appropriately|as needed)|use (?:your )?(?:best )?judg[e]?ment|fix (?:it|everything)|TBD|TODO)[.!]?$/i.test(text)) {
+      issues.push(issue('skill-md-ambiguous', bodyLine + index, 'Replace the placeholder with a condition, action and observable result.'))
+    }
+  }
+  return { issues, hasPurpose: purpose.hasContent, hasInstall: install.hasContent }
+}
+
+export function inspect(content: string, filePath: string, options: AuditOptions) {
+  const { target = 'spec', files } = options
+  if (!TARGETS.includes(target)) throw new Error('Unknown target ' + target)
+  const fm = parseFrontmatter(content)
+  const costs = measure(content, fm)
+  const sections = checkSections(fm, content)
+  const hosts = documentedHosts(content)
+  const risks = [
+    ...scanRisks(content, hosts, target),
+    ...(files ? checkResources(content, filePath, files, hosts, target) : []),
+  ]
+  const inferred = detectRiskLevel(fm.hasBlock ? fm.body : content, risks)
+  const issues = applyRules([
+    ...checkFields(fm, options.directoryName ?? folder(filePath), target),
+    ...sections.issues,
+    ...checkBudgets(fm, costs, options.maxTokens),
+    ...risks,
+  ], options.rules)
+  return { fm, costs, inferred, hasPurpose: sections.hasPurpose, hasInstall: sections.hasInstall, issues }
+}
+
+export function lintContent(content: string, options: AuditOptions | number = {}, filePath = 'SKILL.md') {
+  return inspect(content, filePath, typeof options === 'number' ? { maxTokens: options } : options).issues
+}
+
+export function fixSkill(content: string, filePath = 'SKILL.md'): string {
+  let fixed = content.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n')
+  const fm = parseFrontmatter(fixed)
+  const parent = folder(filePath)
+  const name = fm.fields.name
+  // Only normalize an unambiguous spelling of the existing folder. Never guess a new identity.
+  if (parent && validName.test(parent) && parent.length <= 64 && !fm.problems?.length &&
+      name && name !== parent && name.toLowerCase().replace(/[-_ ]+/g, '-') === parent) {
+    const lines = fixed.split('\n')
+    const index = fm.lines.name - 1
+    lines[index] = lines[index].replace(/^(name:[ \t]+["']?)[a-zA-Z0-9_ -]+?(?=["']?[ \t]*(?:#|$))/, '$1' + parent)
+    fixed = lines.join('\n')
+  }
+  return fixed && !fixed.endsWith('\n') ? fixed + '\n' : fixed
 }

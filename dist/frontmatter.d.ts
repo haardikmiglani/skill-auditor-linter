@@ -2,6 +2,10 @@ export interface ParsedFrontmatter {
     hasBlock: boolean;
     hasOpeningDelimiter: boolean;
     fields: Record<string, string>;
+    lines: Record<string, number>;
+    bodyLine: number;
+    toolList: boolean;
+    invalidMetadataLine?: number;
     body: string;
     problems?: {
         line: number;
@@ -14,4 +18,3 @@ export declare function findMarkdownSection(content: string, sectionName: string
     found: boolean;
     hasContent: boolean;
 };
-//# sourceMappingURL=frontmatter.d.ts.map

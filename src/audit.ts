@@ -2,13 +2,13 @@ import type {
   AgentTargetId,
   AuditOptions,
   AuditResult,
-  RiskLevel,
 } from './types.js'
 import { DEFAULT_MAX_TOKENS, DEFAULT_MIN_SCORE } from './types.js'
-import { countTokens, countWords } from './token-counter.js'
-import { detectRiskLevel, describeRiskLevel } from './risk-detector.js'
-import { lintContent } from './lint.js'
-import { findMarkdownSection, isValidRiskLevel, parseFrontmatter } from './frontmatter.js'
+import { countWords } from './token-counter.js'
+import { describeRiskLevel } from './risk-detector.js'
+import { inspect } from './lint.js'
+import { isValidRiskLevel } from './frontmatter.js'
+import { toSarif } from './sarif.js'
 
 export type { AuditOptions } from './types.js'
 
@@ -38,41 +38,34 @@ function computeScore(issues: { errors: number; warnings: number; infos: number 
 
 export function auditSkill(
   content: string,
-  filePath: string,
+  filePath = 'SKILL.md',
   options: AuditOptions = {}
 ): AuditResult {
-  const maxTokens = options.maxTokens ?? DEFAULT_MAX_TOKENS
   const minScore = options.minScore ?? DEFAULT_MIN_SCORE
-
-  const frontmatter = parseFrontmatter(content)
+  const { fm: frontmatter, costs, inferred, issues: lintIssues, hasPurpose, hasInstall } = inspect(content, filePath, options)
   const hasFrontmatter = frontmatter.hasBlock
-  const sectionContent = frontmatter.hasBlock ? frontmatter.body : content
-  const hasPurpose = findMarkdownSection(sectionContent, 'Purpose').hasContent
-  const hasInstall = findMarkdownSection(sectionContent, 'Install').hasContent
-
-  const tokenCount = countTokens(content)
   const wordCount = countWords(content)
   const declaredRisk = frontmatter.fields.risk_level
-  const riskLevel = isValidRiskLevel(declaredRisk) ? declaredRisk : detectRiskLevel(sectionContent)
+  const levels = ['read-only', 'file-write', 'shell-exec', 'external-api']
+  const riskLevel = isValidRiskLevel(declaredRisk) && levels.indexOf(declaredRisk) >= levels.indexOf(inferred) ? declaredRisk : inferred
   const agents = detectAgents(content)
 
-  const lintIssues = lintContent(content, maxTokens, frontmatter, tokenCount)
   const errors = lintIssues.filter((i) => i.severity === 'error').length
   const warnings = lintIssues.filter((i) => i.severity === 'warning').length
   const infos = lintIssues.filter((i) => i.severity === 'info').length
 
   const score = computeScore({ errors, warnings, infos })
-  const valid = errors === 0 && score >= minScore && tokenCount <= maxTokens
+  const valid = errors === 0 && score >= minScore && !lintIssues.some(i => i.rule === 'skill-md-token-count')
 
   return {
     filePath,
     valid,
     issues: lintIssues,
     score,
-    tokenCount,
+    ...costs,
     wordCount,
     riskLevel,
-    riskLevelSource: isValidRiskLevel(declaredRisk) ? 'declared' : 'inferred',
+    riskLevelSource: declaredRisk === riskLevel ? 'declared' : 'inferred',
     agents,
     hasFrontmatter,
     hasPurpose,
@@ -84,10 +77,24 @@ export function auditSkillFiles(
   files: Array<{ path: string; content: string }>,
   options: AuditOptions = {}
 ): AuditResult[] {
-  return files.map((f) => auditSkill(f.content, f.path, options))
+  const entries = files.map(f => ({ ...f, path: f.path.replace(/\\/g, '/').replace(/^\.\//, '') }))
+  const skills = entries.filter(f => /(?:^|\/)SKILL\.md$/.test(f.path))
+  if (!skills.length) return files.map(f => auditSkill(f.content, f.path, options))
+  const parent = (path: string) => path.slice(0, path.lastIndexOf('/') + 1)
+  const roots = new Map<string, Record<string, string>>()
+  for (const { path } of skills) roots.set(parent(path), Object.create(null))
+  for (const { path, content } of entries) {
+    let dir = parent(path)
+    if (path === dir + 'SKILL.md') continue
+    while (dir && !roots.has(dir)) dir = parent(dir.slice(0, -1))
+    const bundle = roots.get(dir)
+    if (bundle) bundle[path.slice(dir.length)] = content
+  }
+  return skills.map(({ path, content }) => auditSkill(content, path, { ...options, files: roots.get(parent(path)) }))
 }
 
-export function formatAuditResult(result: AuditResult, format: 'text' | 'json' = 'text'): string {
+export function formatAuditResult(result: AuditResult, format: 'text' | 'json' | 'sarif' = 'text'): string {
+  if (format === 'sarif') return JSON.stringify(toSarif([result]), null, 2)
   if (format === 'json') {
     return JSON.stringify(result, null, 2)
   }
@@ -96,6 +103,7 @@ export function formatAuditResult(result: AuditResult, format: 'text' | 'json' =
   lines.push(`\nAudit: ${result.filePath}`)
   lines.push(`  Status: ${result.valid ? 'PASS' : 'FAIL'}  Score: ${result.score}/100`)
   lines.push(`  Tokens: ${result.tokenCount}  Words: ${result.wordCount}`)
+  lines.push(`  Discovery: ${result.metadataTokens} tokens  Body: ${result.bodyTokens} tokens, ${result.bodyLines} line${result.bodyLines === 1 ? '' : 's'}`)
   lines.push(`  Risk: ${result.riskLevel} (${describeRiskLevel(result.riskLevel)})`)
   lines.push(
     `  Agents: ${result.agents.length > 0 ? result.agents.join(', ') : 'none detected'}`
@@ -108,7 +116,8 @@ export function formatAuditResult(result: AuditResult, format: 'text' | 'json' =
     lines.push(`  Issues (${result.issues.length}):`)
     for (const issue of result.issues) {
       const line = issue.line ? ` line ${issue.line}` : ''
-      lines.push(`    [${issue.severity}] ${issue.rule}${line}: ${issue.message}`)
+      const path = issue.filePath && issue.filePath !== result.filePath ? ' ' + issue.filePath : ''
+      lines.push(`    [${issue.severity}] ${issue.rule}${path}${line}: ${issue.message}`)
     }
   } else {
     lines.push(`  Issues: none`)

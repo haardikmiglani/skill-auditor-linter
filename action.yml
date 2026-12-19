@@ -1,0 +1,21 @@
+name: Skill Auditor Linter
+description: Audit Agent Skills, bundled scripts and local references without installing dependencies.
+inputs:
+  path:
+    description: A SKILL.md file or directory of skills
+    default: '.'
+  target:
+    description: Portability profile (spec, claude, cursor or codex)
+    default: spec
+  format:
+    description: Print text or JSON, or write SARIF to skill-audit.sarif in the workspace
+    default: text
+  fail-on:
+    description: Fail on errors (error) or warnings and errors (warn)
+    default: error
+outputs:
+  sarif-file:
+    description: Path to the SARIF report when successfully written
+runs:
+  using: node24
+  main: dist/action.js
