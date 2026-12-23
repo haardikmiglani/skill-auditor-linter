@@ -1,21 +1,20 @@
 # Skill Auditor Linter
 
-[Quickstart](docs/QUICKSTART.md) · [Rules Reference](docs/RULES.md) · [Guide](docs/GUIDE.md) · [CLAUDE.md](CLAUDE.md) · [Releases](https://github.com/haardikmiglani/skill-auditor-linter/releases)
+Find out what an AI agent skill does before you install it.
 
-Check Agent Skills before installation or merge. Find broken references, risky scripts, nonportable fields and oversized instructions. Runs offline on Node.js 20+ with **zero runtime dependencies**. The auditor never executes the scripts it reads.
+Agent skills are instructions, sometimes bundled with scripts, that your coding agent will follow. This tool reads a skill folder and points out risky commands, broken links, hidden text and bloated instructions. It works offline, has **zero runtime dependencies** and never runs the scripts it reads.
 
-[![CI](https://github.com/haardikmiglani/skill-auditor-linter/actions/workflows/ci.yml/badge.svg)](https://github.com/haardikmiglani/skill-auditor-linter/actions/workflows/ci.yml) [MIT](LICENSE) · [Browser tool](https://www.haardik.in/tools/skill-auditor-linter) · [Changelog](CHANGELOG.md)
+[![CI](https://github.com/haardikmiglani/skill-auditor-linter/actions/workflows/ci.yml/badge.svg)](https://github.com/haardikmiglani/skill-auditor-linter/actions/workflows/ci.yml) [![MIT license](https://img.shields.io/badge/license-MIT-35705f)](LICENSE)
 
-## Try it
+[Try it in your browser](https://www.haardik.in/tools/skill-auditor-linter) with nothing to install, or run it from a terminal with Node.js 20 or newer:
 
 ```sh
 git clone --depth 1 https://github.com/haardikmiglani/skill-auditor-linter.git
 cd skill-auditor-linter
-node dist/index.js audit examples/clean-skill
 node dist/index.js lint examples/risky-skill --fail-on error
 ```
 
-The second command exits 1. This excerpt comes from that run.
+The example is unsafe on purpose, so the command exits with 1. Part of its report:
 
 ```text
 Audit: examples/risky-skill/SKILL.md
@@ -32,11 +31,41 @@ Audit: examples/risky-skill/SKILL.md
     [error] skill-md-exfiltration examples/risky-skill/scripts/collect.sh line 5: Keep credentials and environment data out of outbound requests.
 ```
 
-Compare the [weak CSV skill](examples/before/SKILL.md) with its [repair](examples/after/SKILL.md), or run the [Claude fixture](examples/claude-only-skill) with `--target spec` and `--target claude`.
+For a clean result, run `node dist/index.js audit examples/clean-skill`. To see a repair, compare the [weak skill](examples/before/SKILL.md) with its [fixed version](examples/after/SKILL.md).
 
-## Use the GitHub Action
+## What it catches
 
-Save this workflow as `.github/workflows/skills.yml` in a repository with skills under `skills/`. The Action runs on Node 24 without a package install.
+| Problem | Examples |
+| --- | --- |
+| Dangerous commands | Piping a download into a shell, `rm -rf`, sending credentials to a server |
+| Attempts to steer the agent | “Ignore previous instructions”, invisible Unicode characters |
+| Broken packaging | Missing files, links that leave the folder, files that nothing uses |
+| Portability | Fields that only one agent understands, a name that doesn’t match its folder |
+| Cost | Instructions that use too much of the agent’s context |
+
+The [rule list](docs/RULES.md) explains each check and how to fix it.
+
+## Check your own skills
+
+```sh
+npm install -D github:haardikmiglani/skill-auditor-linter#v1.1.0
+npx skill-audit lint ./skills --fail-on error
+npx skill-audit audit ./skills --format json
+```
+
+`audit` and `lint` run the same checks. Findings are only advice until you add `--fail-on error` or `--fail-on warn`.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | The report was written, and the skill passed if you set a gate. |
+| 1 | The skill reached the level you chose. The report is still written. |
+| 2 | Something was wrong with the input, options or files. |
+
+Add `--target claude`, `cursor` or `codex` to allow fields that agent supports. The [guide](docs/GUIDE.md) covers `--fix`, turning rules off and how the score works.
+
+## Check every pull request
+
+Save this as `.github/workflows/skills.yml`. Findings appear in the repository’s code scanning tab.
 
 ```yaml
 name: Audit skills
@@ -49,7 +78,7 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: haardikmiglani/skill-auditor-linter@v1
         id: audit
         with:
@@ -64,28 +93,9 @@ jobs:
           category: agent-skills
 ```
 
-For a simple pass/fail check, use `format: text`, omit the upload step and keep only `contents: read`. SARIF upload requires GitHub Code Scanning access. Pin a release commit SHA for a fixed revision.
+Without GitHub code scanning, set `format: text`, remove the upload step and keep only `contents: read`. To lock the version, pin a release commit instead of `v1`.
 
-## Run in another project
-
-```sh
-npm install -D github:haardikmiglani/skill-auditor-linter#v1.1.0
-npx skill-audit lint ./skills --target spec --fail-on error
-npx skill-audit audit ./skills --format json
-npx skill-audit lint ./skills --format sarif --fail-on warn > skills.sarif
-```
-
-Both commands run the same checks. The CLI is advisory until a gate is set. The Action defaults to `--fail-on error`.
-
-| Exit | Meaning |
-| --- | --- |
-| 0 | Report written and the selected gate passed, or no gate was requested. |
-| 1 | The selected threshold was reached. The report is still available. |
-| 2 | Invalid arguments, configuration, missing input or an I/O failure. |
-
-See the [guide](docs/GUIDE.md) for `.skilllintrc.json`, `--fix`, browser bundles and the difference between a score and a CI gate.
-
-## Browser API
+## Use it in your code
 
 ```ts
 import { auditSkill } from 'skill-auditor-linter/browser'
@@ -96,6 +106,14 @@ const result = auditSkill(markdown, 'csv-check/SKILL.md', {
 })
 ```
 
-Omit `files` for a pasted document with no folder available. The browser entry uses the same rules without filesystem or network access. Token counts and risk findings are estimates. Review executable code and permissions before trusting a skill.
+This entry point uses the same rules and has no access to files or the network. Leave out `files` when you only have the text of one `SKILL.md`.
 
-[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Agent instructions](AGENTS.md) · [Role-Based Agent Skills](https://github.com/haardikmiglani/role-based-agent-skills) · [API Rehearsal](https://github.com/haardikmiglani/api-rehearsal)
+## What a pass does not mean
+
+- **A pass is not proof that a skill is safe.** The checks look for known patterns, and a determined author can hide from them. Read any script before you trust it.
+- **Version 1.1.0 reads scripts only inside `scripts/`.** Look at a script elsewhere, such as `setup.sh`, yourself. Symlinks are skipped without a warning.
+- **Token counts are estimates.** Your model may count differently.
+
+[Quickstart](docs/QUICKSTART.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Notes for coding agents](AGENTS.md)
+
+**Also by Haardik:** [Role-Based Agent Skills](https://github.com/haardikmiglani/role-based-agent-skills) is a library of 57 skills by job. [API Rehearsal](https://github.com/haardikmiglani/api-rehearsal) turns API docs into tests you can run.
