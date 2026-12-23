@@ -50,7 +50,8 @@ function resolveLocal(from: string, raw: string): string | undefined {
   return parts.join('/') || '.'
 }
 
-function mentions(text: string, path: string) {
+/** True when a document names this path, not just part of a longer word. */
+export function mentions(text: string, path: string) {
   for (let at = text.indexOf(path); at >= 0; at = text.indexOf(path, at + 1)) {
     if (!/[\w-]/.test(text[at - 1] ?? '') && !/[\w-]/.test(text[at + path.length] ?? '')) return true
   }

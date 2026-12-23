@@ -1,6 +1,6 @@
 {
   "name": "skill-auditor-linter",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Zero-dependency Agent Skills auditor for SKILL.md, bundled scripts, portability and CI with SARIF output.",
   "main": "dist/index.js",
   "type": "module",

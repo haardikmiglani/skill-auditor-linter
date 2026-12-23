@@ -88,4 +88,4 @@ const results = auditSkillFiles([
 const report = toSarif(results)
 ```
 
-Supply full text for documents and scripts. An empty string suffices for a binary asset. `auditSkill(text, path)` audits a pasted file, `lintContent(text, options, path)` returns findings only, and `fixSkill(text, path)` returns a new string. The browser never reads local paths or contacts remote hosts. Static heuristics can miss obfuscated code and flag legitimate examples. See [Security](../SECURITY.md).
+Supply full text for documents and scripts. An empty string suffices for a binary asset. Set `unchecked: true` on a symlink or a script you could not read, and it is reported instead of passing. `isScript(path)` and `mentions(text, path)` tell you which files need their text. `auditSkill(text, path)` audits a pasted file, `lintContent(text, options, path)` returns findings only, and `fixSkill(text, path)` returns a new string. The browser never reads local paths or contacts remote hosts. Static heuristics can miss obfuscated code and flag legitimate examples. See [Security](../SECURITY.md).

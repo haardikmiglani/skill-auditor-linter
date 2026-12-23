@@ -56,7 +56,8 @@ function resolveLocal(from, raw) {
     }
     return parts.join('/') || '.';
 }
-function mentions(text, path) {
+/** True when a document names this path, not just part of a longer word. */
+export function mentions(text, path) {
     for (let at = text.indexOf(path); at >= 0; at = text.indexOf(path, at + 1)) {
         if (!/[\w-]/.test(text[at - 1] ?? '') && !/[\w-]/.test(text[at + path.length] ?? ''))
             return true;

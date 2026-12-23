@@ -48,7 +48,7 @@ The [rule list](docs/RULES.md) explains each check and how to fix it.
 ## Check your own skills
 
 ```sh
-npm install -D github:haardikmiglani/skill-auditor-linter#v1.1.0
+npm install -D github:haardikmiglani/skill-auditor-linter#v1.2.0
 npx skill-audit lint ./skills --fail-on error
 npx skill-audit audit ./skills --format json
 ```
