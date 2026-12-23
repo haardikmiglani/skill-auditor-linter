@@ -26,6 +26,7 @@ export declare const RULES: {
     readonly 'skill-md-reference-escape': ["error", "Reference leaves the skill"];
     readonly 'skill-md-reference-depth': ["warning", "Indirect reference"];
     readonly 'skill-md-orphan': ["warning", "Unreferenced resource"];
+    readonly 'skill-md-unchecked': ["warning", "File contents not checked"];
     readonly 'skill-md-unicode': ["error", "Hidden Unicode"];
     readonly 'skill-md-unsafe': ["error", "Instruction override"];
     readonly 'skill-md-destructive': ["error", "Destructive shell command"];

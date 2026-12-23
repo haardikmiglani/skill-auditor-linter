@@ -10,13 +10,13 @@ node dist/index.js lint examples --format json
 node dist/index.js lint examples/claude-only-skill --target claude --fail-on warn
 ```
 
-`audit` and `lint` share a single engine. A directory search finds each exact `SKILL.md` recursively. A direct `SKILL.md` path also checks its parent folder. Pass another file explicitly for document-only checks. `--all-markdown` additionally treats other `.md` files as skills. The CLI skips symlinks, `.git`, `node_modules`, `dist`, `build`, `.venv` and `coverage`. Use UTF-8 for documents and scripts.
+`audit` and `lint` share a single engine. A directory search finds each exact `SKILL.md` recursively. A direct `SKILL.md` path also checks its parent folder. Pass another file explicitly for document-only checks. `--all-markdown` additionally treats other `.md` files as skills. The CLI skips `.git`, `node_modules`, `dist`, `build`, `.venv` and `coverage`. It never follows a symlink; it reports one inside a skill with `skill-md-unchecked`, and does the same for a script it cannot read as UTF-8.
 
 The auditor compares `name` with the actual parent folder, including case. It inventories local files and follows links through Markdown documents. It recognizes inline links, images, link definitions, HTML destinations, paths such as `scripts/check.py` and explicit relative paths. It ignores URL queries and fragments when matching file names. A file linked directly from `SKILL.md` is reachable at the first level even if another page also refers to it.
 
 Use explicit Markdown links for local resources. Example prompts often describe files supplied by the user. Bare input paths under an “Example Prompt” heading are ignored unless they name a standard resource folder. Generated filenames mentioned in instructions can still look like missing files. Dynamic expressions and complex Markdown may need human review.
 
-Unreachable files under `scripts/`, `references/` or `assets/` receive an orphan warning. Script checks also run on unlinked files. A host documented in a Markdown link, a compatibility or license URL, or a section such as `## Network` counts as declared. Declaring a host does not suppress warnings for network calls in scripts or errors for sending credentials.
+Unreachable files under `scripts/`, `references/` or `assets/` receive an orphan warning. Script checks also run on unlinked files in `scripts/`. A script anywhere else in the folder, such as `setup.sh` or `bin/setup.py`, is checked when `SKILL.md` or a linked document mentions its path. A host documented in a Markdown link, a compatibility or license URL, or a section such as `## Network` counts as declared. Declaring a host does not suppress warnings for network calls in scripts or errors for sending credentials.
 
 ## Pick a target
 
