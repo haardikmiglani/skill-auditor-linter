@@ -1,5 +1,8 @@
 name: Skill Auditor Linter
 description: Audit Agent Skills, bundled scripts and local references without installing dependencies.
+branding:
+  icon: shield
+  color: purple
 inputs:
   path:
     description: A SKILL.md file or directory of skills
