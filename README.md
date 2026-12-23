@@ -48,7 +48,7 @@ The [rule list](docs/RULES.md) explains each check and how to fix it.
 ## Check your own skills
 
 ```sh
-npm install -D github:haardikmiglani/skill-auditor-linter#v1.2.0
+npm install -D github:haardikmiglani/skill-auditor-linter#a90ee2d
 npx skill-audit lint ./skills --fail-on error
 npx skill-audit audit ./skills --format json
 ```
@@ -79,7 +79,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: haardikmiglani/skill-auditor-linter@v1
+      - uses: haardikmiglani/skill-auditor-linter@a90ee2d1550e6e74a9badbbe76501b35c249478e # v1.2.0
         id: audit
         with:
           path: skills
@@ -93,7 +93,7 @@ jobs:
           category: agent-skills
 ```
 
-Without GitHub code scanning, set `format: text`, remove the upload step and keep only `contents: read`. To lock the version, pin a release commit instead of `v1`.
+Without GitHub code scanning, set `format: text`, remove the upload step and keep only `contents: read`. The long commit ID locks the Action to version 1.2.0. Update it when you want a newer one.
 
 ## Use it in your code
 
