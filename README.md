@@ -1,4 +1,4 @@
-<a href="https://www.haardik.in/tools/skill-auditor-linter"><img src="docs/hero.svg" width="100%" alt="Skill Auditor scans a risky AI agent skill. It flags unlimited shell access, prompt injection, stolen secrets, a download piped into a shell and deleted files, then scores the skill 0 out of 100."></a>
+<a href="https://www.haardik.in/tools/skill-auditor-linter"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/hero-still.webp"><img src="docs/hero.webp" width="100%" alt="Skill Auditor: a robot watches SKILL.md parcels pass through a scanner. The scanner finds a bomb hidden in one of them and shows the word RISKY."></picture></a>
 
 # Skill Auditor: a linter and security scanner for SKILL.md files
 
@@ -51,7 +51,7 @@ Audit: examples/risky-skill/SKILL.md
 
 Each finding names the file and line and says how to fix it. This is the [weak example](examples/before/SKILL.md) and its [repaired version](examples/after/SKILL.md):
 
-![The weak skill scores 55 with 3 findings. The repaired skill scores 100 with 0 findings.](docs/repair.svg)
+![The weak skill scores 55 with 3 findings. The repaired skill scores 100 with 0 findings.](docs/repair.webp)
 
 ## Add it to your project
 
