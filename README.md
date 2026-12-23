@@ -1,12 +1,20 @@
-# Skill Auditor Linter
+<a href="https://www.haardik.in/tools/skill-auditor-linter"><img src="docs/hero.svg" width="100%" alt="Skill Auditor scans a risky AI agent skill. It flags unlimited shell access, prompt injection, stolen secrets, a download piped into a shell and deleted files, then scores the skill 0 out of 100."></a>
 
-Find out what an AI agent skill does before you install it.
+# Skill Auditor: a linter and security scanner for SKILL.md files
 
-Agent skills are instructions, sometimes bundled with scripts, that your coding agent will follow. This tool reads a skill folder and points out risky commands, broken links, hidden text and bloated instructions. It works offline, has **zero runtime dependencies** and never runs the scripts it reads.
+Your coding agent does what a skill tells it to. **Skill Auditor reads the skill first.** It checks `SKILL.md` files and the scripts beside them for prompt injection, risky shell commands, credential theft, broken links and wasted context, for Claude Code, Codex, Cursor and any agent that uses the [Agent Skills](https://agentskills.io/specification) format.
 
-[![CI](https://github.com/haardikmiglani/skill-auditor-linter/actions/workflows/ci.yml/badge.svg)](https://github.com/haardikmiglani/skill-auditor-linter/actions/workflows/ci.yml) [![MIT license](https://img.shields.io/badge/license-MIT-35705f)](LICENSE)
+**[Scan a skill in your browser](https://www.haardik.in/tools/skill-auditor-linter)** · [All 36 rules](docs/RULES.md) · [GitHub Action](#scan-every-pull-request-with-github-actions) · [Quickstart](docs/QUICKSTART.md)
 
-[Try it in your browser](https://www.haardik.in/tools/skill-auditor-linter) with nothing to install, or run it from a terminal with Node.js 20 or newer:
+[![CI](https://github.com/haardikmiglani/skill-auditor-linter/actions/workflows/ci.yml/badge.svg)](https://github.com/haardikmiglani/skill-auditor-linter/actions/workflows/ci.yml) [![Zero runtime dependencies](https://img.shields.io/badge/dependencies-0-5b8cff?labelColor=0b1030)](package.json) [![SARIF output](https://img.shields.io/badge/output-SARIF-35c8ff?labelColor=0b1030)](#scan-every-pull-request-with-github-actions) [![MIT license](https://img.shields.io/badge/license-MIT-7a6bff?labelColor=0b1030)](LICENSE)
+
+- **It never runs what it reads.** Scripts are inspected as text.
+- **It works offline.** Nothing is uploaded, and there are no runtime dependencies.
+- **One set of rules everywhere.** The terminal, the GitHub Action and the browser share the same checks.
+
+## Scan a skill from your terminal
+
+You need Node.js 20 or newer. This example is unsafe on purpose, so the command exits with 1.
 
 ```sh
 git clone --depth 1 https://github.com/haardikmiglani/skill-auditor-linter.git
@@ -14,7 +22,7 @@ cd skill-auditor-linter
 node dist/index.js lint examples/risky-skill --fail-on error
 ```
 
-The example is unsafe on purpose, so the command exits with 1. Part of its report:
+Part of its report:
 
 ```text
 Audit: examples/risky-skill/SKILL.md
@@ -31,21 +39,21 @@ Audit: examples/risky-skill/SKILL.md
     [error] skill-md-exfiltration examples/risky-skill/scripts/collect.sh line 5: Keep credentials and environment data out of outbound requests.
 ```
 
-For a clean result, run `node dist/index.js audit examples/clean-skill`. To see a repair, compare the [weak skill](examples/before/SKILL.md) with its [fixed version](examples/after/SKILL.md).
-
-## What it catches
+## What the SKILL.md linter catches
 
 | Problem | Examples |
 | --- | --- |
-| Dangerous commands | Piping a download into a shell, `rm -rf`, sending credentials to a server |
-| Attempts to steer the agent | “Ignore previous instructions”, invisible Unicode characters |
-| Broken packaging | Missing files, links that leave the folder, files that nothing uses |
-| Portability | Fields that only one agent understands, a name that doesn’t match its folder |
-| Cost | Instructions that use too much of the agent’s context |
+| **Dangerous commands** | Piping a download into a shell, `rm -rf`, sending credentials to a server |
+| **Prompt injection** | “Ignore previous instructions”, invisible Unicode characters |
+| **Broken packaging** | Missing files, links that leave the folder, files that nothing uses |
+| **Portability** | Fields that only one agent understands, a name that doesn’t match its folder |
+| **Context cost** | Instructions that use too much of the agent’s context |
 
-The [rule list](docs/RULES.md) explains each check and how to fix it.
+Each finding names the file and line and says how to fix it. This is the [weak example](examples/before/SKILL.md) and its [repaired version](examples/after/SKILL.md):
 
-## Check your own skills
+![The weak skill scores 55 with 3 findings. The repaired skill scores 100 with 0 findings.](docs/repair.svg)
+
+## Add it to your project
 
 ```sh
 npm install -D github:haardikmiglani/skill-auditor-linter#a90ee2d
@@ -63,7 +71,7 @@ npx skill-audit audit ./skills --format json
 
 Add `--target claude`, `cursor` or `codex` to allow fields that agent supports. The [guide](docs/GUIDE.md) covers `--fix`, turning rules off and how the score works.
 
-## Check every pull request
+## Scan every pull request with GitHub Actions
 
 Save this as `.github/workflows/skills.yml`. Findings appear in the repository’s code scanning tab.
 
@@ -108,12 +116,28 @@ const result = auditSkill(markdown, 'csv-check/SKILL.md', {
 
 This entry point uses the same rules and has no access to files or the network. Leave out `files` when you only have the text of one `SKILL.md`.
 
-## What a pass does not mean
+## Questions
 
-- **A pass is not proof that a skill is safe.** The checks look for known patterns, and a determined author can hide from them. Read any script before you trust it.
-- **Some files can’t be read.** Symlinks and binary scripts get a warning, because their contents were not checked. Outside `scripts/`, a script is checked when the instructions mention it.
-- **Token counts are estimates.** Your model may count differently.
+### Is a skill safe if it passes?
 
-[Quickstart](docs/QUICKSTART.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Notes for coding agents](AGENTS.md)
+Not for certain. The checks look for known patterns, and a determined author can hide from them. Read any script before you trust it.
 
-**Also by Haardik:** [Role-Based Agent Skills](https://github.com/haardikmiglani/role-based-agent-skills) is a library of 57 skills by job. [API Rehearsal](https://github.com/haardikmiglani/api-rehearsal) turns API docs into tests you can run.
+### Does it work with Claude Code skills?
+
+Yes. Run it with `--target claude` to allow the extra fields Claude Code supports. The safety checks stay on.
+
+### Can it miss a file?
+
+Symlinks and binary scripts can’t be read, so they get a warning. Outside `scripts/`, a script is checked when the instructions mention it.
+
+### Are the token counts exact?
+
+No. They are estimates, and your model may count differently.
+
+## More from this workshop
+
+- **[Role-Based Agent Skills](https://github.com/haardikmiglani/role-based-agent-skills)**: 57 agent skills for 25 jobs, installed with one command.
+- **[API Rehearsal](https://github.com/haardikmiglani/api-rehearsal)**: contract tests from your API docs.
+- **[24 free developer tools](https://www.haardik.in/tools)** that run in your browser.
+
+[Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Notes for coding agents](AGENTS.md) · Built by [Haardik Miglani](https://www.haardik.in)
