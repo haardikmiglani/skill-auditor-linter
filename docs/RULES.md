@@ -90,6 +90,10 @@ These are the default severities. Examples show a failure on the left and a repa
 
 **warning** · An unused `assets/sample.tsv` → link the sample from the instructions or remove it from the bundle. This covers `scripts/`, `references/` and `assets/`.
 
+### skill-md-unchecked
+
+**warning** · A symlink at `scripts/run.sh`, or a binary in `scripts/` → bundle a plain text copy so its contents can be checked. Links are never followed.
+
 ## Safety signals
 
 ### skill-md-unicode

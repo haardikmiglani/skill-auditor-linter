@@ -4,6 +4,12 @@ import type { AuditIssue, Target } from './types.js'
 
 const bundled = /^(?:scripts|references|assets)\//
 const markdown = /\.(?:md|mdx|markdown)$/i
+const script = /\.(?:sh|bash|zsh|fish|ps1|bat|cmd|py|[cm]?[jt]s|rb|pl|php|lua)$/i
+
+/** True for anything in scripts/, a known script extension, or a file that starts with a shebang. */
+export function isScript(path: string, content = '') {
+  return path.startsWith('scripts/') || script.test(path) || content.startsWith('#!')
+}
 
 // Accept Markdown destinations, reference definitions, HTML, inline paths and plain resource paths.
 function paths(line: string, example: boolean) {
@@ -44,8 +50,15 @@ function resolveLocal(from: string, raw: string): string | undefined {
   return parts.join('/') || '.'
 }
 
+function mentions(text: string, path: string) {
+  for (let at = text.indexOf(path); at >= 0; at = text.indexOf(path, at + 1)) {
+    if (!/[\w-]/.test(text[at - 1] ?? '') && !/[\w-]/.test(text[at + path.length] ?? '')) return true
+  }
+  return false
+}
+
 export function checkResources(content: string, filePath: string, files: Readonly<Record<string, string>>,
-  hosts: Set<string>, target: Target): AuditIssue[] {
+  hosts: Set<string>, target: Target, unchecked: readonly string[] = []): AuditIssue[] {
   const issues: AuditIssue[] = []
   const prefix = filePath.replace(/[^/\\]+$/, '')
   const names = Object.keys(files).sort()
@@ -85,7 +98,11 @@ export function checkResources(content: string, filePath: string, files: Readonl
   for (const path of names) {
     if (bundled.test(path) && !seen.has(path)) issues.push(issue('skill-md-orphan', 1,
       'Link this resource from SKILL.md or remove it.', prefix + path))
-    if (path.startsWith('scripts/')) issues.push(...scanRisks(files[path], hosts, target, prefix + path))
+    // Outside scripts/, only files that the instructions mention are part of the skill.
+    if (isScript(path, files[path]) && (path.startsWith('scripts/') || seen.has(path) || queue.some(from =>
+      mentions(from === 'SKILL.md' ? content : files[from], path)))) issues.push(...scanRisks(files[path], hosts, target, prefix + path))
   }
+  for (const path of unchecked) issues.push(issue('skill-md-unchecked', 1,
+    'This file is a link or is not UTF-8 text, so its contents were not checked. Bundle a plain copy.', prefix + path))
   return issues
 }

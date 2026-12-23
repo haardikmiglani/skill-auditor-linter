@@ -107,7 +107,7 @@ export function inspect(content: string, filePath: string, options: AuditOptions
   const hosts = documentedHosts(content)
   const risks = [
     ...scanRisks(content, hosts, target),
-    ...(files ? checkResources(content, filePath, files, hosts, target) : []),
+    ...(files ? checkResources(content, filePath, files, hosts, target, options.unchecked) : []),
   ]
   const inferred = detectRiskLevel(fm.hasBlock ? fm.body : content, risks)
   const issues = applyRules([

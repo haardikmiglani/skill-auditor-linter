@@ -27,6 +27,7 @@ export const RULES = {
   'skill-md-reference-escape': ['error', 'Reference leaves the skill'],
   'skill-md-reference-depth': ['warning', 'Indirect reference'],
   'skill-md-orphan': ['warning', 'Unreferenced resource'],
+  'skill-md-unchecked': ['warning', 'File contents not checked'],
   'skill-md-unicode': ['error', 'Hidden Unicode'],
   'skill-md-unsafe': ['error', 'Instruction override'],
   'skill-md-destructive': ['error', 'Destructive shell command'],

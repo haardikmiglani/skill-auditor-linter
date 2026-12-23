@@ -6,6 +6,13 @@ Version history for the SKILL.md auditor, covering CLI checks, browser use, agen
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [Unreleased]
+
+### Fixed
+
+- Scripts outside `scripts/`, such as `setup.sh`, are now checked when the instructions mention them. They used to pass unread.
+- Symlinks and unreadable scripts are reported with the new `skill-md-unchecked` warning. A symlink used to be skipped without a word, and a binary in `scripts/` stopped the whole audit.
+
 ## [1.1.0] - 2026-12-19
 
 ### Added

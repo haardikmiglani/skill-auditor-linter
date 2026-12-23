@@ -40,6 +40,8 @@ export interface AuditOptions {
     rules?: Record<string, RuleSetting>;
     /** Resource paths relative to SKILL.md. Omit for a standalone document. */
     files?: Readonly<Record<string, string>>;
+    /** Keys of `files` whose contents could not be read, such as links and binary scripts. */
+    unchecked?: readonly string[];
 }
 export interface AgentTargetMeta {
     id: AgentTargetId;

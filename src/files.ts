@@ -1,10 +1,11 @@
 import {
-  existsSync, lstatSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync,
+  closeSync, existsSync, lstatSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync,
 } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { auditSkill } from './audit.js'
 import { fixSkill } from './lint.js'
+import { isScript } from './resources.js'
 import { validateRules } from './rules.js'
 import type { AuditOptions } from './types.js'
 
@@ -25,14 +26,15 @@ function readConfig(dir: string) {
   return rules
 }
 
-function* walk(dir: string, bundle = false, scripts = false): Generator<string> {
+function* walk(dir: string, bundle = false, scripts = false, onLink?: (path: string) => void): Generator<string> {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name)
     if (entry.isFile()) yield path
+    else if (entry.isSymbolicLink()) onLink?.(path)
     else if (entry.isDirectory() && !ignored.has(entry.name)) {
       const inScripts = scripts || (bundle && entry.name === 'scripts')
       if (bundle && !inScripts && existsSync(join(path, 'SKILL.md'))) continue
-      yield* walk(path, bundle, inScripts)
+      yield* walk(path, bundle, inScripts, onLink)
     }
   }
 }
@@ -48,13 +50,31 @@ function readText(path: string) {
 
 function resources(dir: string) {
   const files: Record<string, string> = Object.create(null)
-  for (const path of walk(dir, true)) {
+  const unchecked: string[] = []
+  for (const path of walk(dir, true, false, link => unchecked.push(link))) {
     const key = relative(dir, path).split(sep).join('/')
     if (key === 'SKILL.md') continue
     // Inventory assets by name. No path taken from Markdown is ever opened.
-    files[key] = key.startsWith('scripts/') || /\.(?:md|mdx|markdown)$/i.test(key) ? readText(path) : ''
+    files[key] = ''
+    if (/\.(?:md|mdx|markdown)$/i.test(key)) files[key] = readText(path)
+    else if (isScript(key) || startsWithShebang(path)) {
+      // A binary beside the scripts must not stop the rest of the audit.
+      try { files[key] = readText(path) } catch { unchecked.push(path) }
+    }
   }
-  return files
+  const names = unchecked.map(path => relative(dir, path).split(sep).join('/')).sort()
+  for (const key of names) files[key] = ''
+  return { files, unchecked: names }
+}
+
+function startsWithShebang(path: string) {
+  if (extname(path)) return false
+  const file = openSync(path, 'r')
+  try {
+    const start = Buffer.alloc(2)
+    readSync(file, start, 0, 2, 0)
+    return start.toString('latin1') === '#!'
+  } finally { closeSync(file) }
 }
 
 function replaceFile(file: string, content: string) {
@@ -79,9 +99,9 @@ export function auditPath(path: string, options: AuditOptions, allMarkdown: bool
   return paths.map(file => {
     const original = readText(file)
     const content = fix ? fixSkill(original, resolve(file)) : original
-    const files = basename(file) === 'SKILL.md' ? resources(dirname(file)) : undefined
+    const bundle = basename(file) === 'SKILL.md' ? resources(dirname(file)) : undefined
     const report = auditSkill(content, file.split(sep).join('/'), {
-      ...options, files, rules, directoryName: files ? basename(dirname(resolve(file))) : undefined,
+      ...options, ...bundle, rules, directoryName: bundle ? basename(dirname(resolve(file))) : undefined,
     })
     if (content !== original) replaceFile(file, content)
     return report

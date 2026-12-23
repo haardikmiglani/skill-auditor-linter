@@ -1,2 +1,4 @@
 import type { AuditIssue, Target } from './types.js';
-export declare function checkResources(content: string, filePath: string, files: Readonly<Record<string, string>>, hosts: Set<string>, target: Target): AuditIssue[];
+/** True for anything in scripts/, a known script extension, or a file that starts with a shebang. */
+export declare function isScript(path: string, content?: string): boolean;
+export declare function checkResources(content: string, filePath: string, files: Readonly<Record<string, string>>, hosts: Set<string>, target: Target, unchecked?: readonly string[]): AuditIssue[];
