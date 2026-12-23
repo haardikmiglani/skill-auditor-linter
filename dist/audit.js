@@ -55,16 +55,21 @@ export function auditSkill(content, filePath = 'SKILL.md', options = {}) {
         hasInstall,
     };
 }
-export function auditSkillFiles(files, options = {}) {
+export function auditSkillFiles(
+/** Set `unchecked` on a link or binary whose contents you could not read as text. */
+files, options = {}) {
     const entries = files.map(f => ({ ...f, path: f.path.replace(/\\/g, '/').replace(/^\.\//, '') }));
     const skills = entries.filter(f => /(?:^|\/)SKILL\.md$/.test(f.path));
     if (!skills.length)
         return files.map(f => auditSkill(f.content, f.path, options));
     const parent = (path) => path.slice(0, path.lastIndexOf('/') + 1);
     const roots = new Map();
-    for (const { path } of skills)
+    const missed = new Map();
+    for (const { path } of skills) {
         roots.set(parent(path), Object.create(null));
-    for (const { path, content } of entries) {
+        missed.set(parent(path), []);
+    }
+    for (const { path, content, unchecked } of entries) {
         let dir = parent(path);
         if (path === dir + 'SKILL.md')
             continue;
@@ -72,9 +77,13 @@ export function auditSkillFiles(files, options = {}) {
             dir = parent(dir.slice(0, -1));
         const bundle = roots.get(dir);
         if (bundle)
-            bundle[path.slice(dir.length)] = content;
+            bundle[path.slice(dir.length)] = unchecked ? '' : content;
+        if (bundle && unchecked)
+            missed.get(dir).push(path.slice(dir.length));
     }
-    return skills.map(({ path, content }) => auditSkill(content, path, { ...options, files: roots.get(parent(path)) }));
+    return skills.map(({ path, content }) => auditSkill(content, path, {
+        ...options, files: roots.get(parent(path)), unchecked: missed.get(parent(path)),
+    }));
 }
 export function formatAuditResult(result, format = 'text') {
     if (format === 'sarif')

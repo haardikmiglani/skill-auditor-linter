@@ -74,7 +74,8 @@ export function auditSkill(
 }
 
 export function auditSkillFiles(
-  files: Array<{ path: string; content: string }>,
+  /** Set `unchecked` on a link or binary whose contents you could not read as text. */
+  files: Array<{ path: string; content: string; unchecked?: boolean }>,
   options: AuditOptions = {}
 ): AuditResult[] {
   const entries = files.map(f => ({ ...f, path: f.path.replace(/\\/g, '/').replace(/^\.\//, '') }))
@@ -82,15 +83,22 @@ export function auditSkillFiles(
   if (!skills.length) return files.map(f => auditSkill(f.content, f.path, options))
   const parent = (path: string) => path.slice(0, path.lastIndexOf('/') + 1)
   const roots = new Map<string, Record<string, string>>()
-  for (const { path } of skills) roots.set(parent(path), Object.create(null))
-  for (const { path, content } of entries) {
+  const missed = new Map<string, string[]>()
+  for (const { path } of skills) {
+    roots.set(parent(path), Object.create(null))
+    missed.set(parent(path), [])
+  }
+  for (const { path, content, unchecked } of entries) {
     let dir = parent(path)
     if (path === dir + 'SKILL.md') continue
     while (dir && !roots.has(dir)) dir = parent(dir.slice(0, -1))
     const bundle = roots.get(dir)
-    if (bundle) bundle[path.slice(dir.length)] = content
+    if (bundle) bundle[path.slice(dir.length)] = unchecked ? '' : content
+    if (bundle && unchecked) missed.get(dir)!.push(path.slice(dir.length))
   }
-  return skills.map(({ path, content }) => auditSkill(content, path, { ...options, files: roots.get(parent(path)) }))
+  return skills.map(({ path, content }) => auditSkill(content, path, {
+    ...options, files: roots.get(parent(path)), unchecked: missed.get(parent(path)),
+  }))
 }
 
 export function formatAuditResult(result: AuditResult, format: 'text' | 'json' | 'sarif' = 'text'): string {

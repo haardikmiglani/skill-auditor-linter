@@ -12,6 +12,7 @@ export {
 } from './audit.js'
 export { lintContent, fixSkill } from './lint.js'
 export { RULES, type RuleId } from './rules.js'
+export { isScript, mentions } from './resources.js'
 export { toSarif } from './sarif.js'
 export type {
   AuditIssue,
