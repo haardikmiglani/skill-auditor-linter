@@ -111,7 +111,7 @@ This entry point uses the same rules and has no access to files or the network. 
 ## What a pass does not mean
 
 - **A pass is not proof that a skill is safe.** The checks look for known patterns, and a determined author can hide from them. Read any script before you trust it.
-- **Version 1.1.0 reads scripts only inside `scripts/`.** Look at a script elsewhere, such as `setup.sh`, yourself. Symlinks are skipped without a warning.
+- **Some files can’t be read.** Symlinks and binary scripts get a warning, because their contents were not checked. Outside `scripts/`, a script is checked when the instructions mention it.
 - **Token counts are estimates.** Your model may count differently.
 
 [Quickstart](docs/QUICKSTART.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Notes for coding agents](AGENTS.md)
