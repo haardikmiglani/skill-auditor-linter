@@ -1,4 +1,6 @@
-<a href="https://www.haardik.in/tools/skill-auditor-linter"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/hero-still.webp"><img src="docs/hero.webp" width="100%" alt="Skill Auditor: a robot watches SKILL.md parcels pass through a scanner. The scanner finds a bomb hidden in one of them and shows the word RISKY."></picture></a>
+<p align="center">
+<a href="https://www.haardik.in/tools/skill-auditor-linter"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/hero-still.webp"><img src="docs/hero.webp" width="100%" alt="Skill Auditor: in orbit above a planet, a ring of lights scans a dark monolith and exposes glowing red cracks inside it."></picture></a>
+</p>
 
 # Skill Auditor: a linter and security scanner for SKILL.md files
 
@@ -6,7 +8,7 @@ Your coding agent does what a skill tells it to. **Skill Auditor reads the skill
 
 **[Scan a skill in your browser](https://www.haardik.in/tools/skill-auditor-linter)** · [All 36 rules](docs/RULES.md) · [GitHub Action](#scan-every-pull-request-with-github-actions) · [Quickstart](docs/QUICKSTART.md)
 
-[![CI](https://github.com/haardikmiglani/skill-auditor-linter/actions/workflows/ci.yml/badge.svg)](https://github.com/haardikmiglani/skill-auditor-linter/actions/workflows/ci.yml) [![Zero runtime dependencies](https://img.shields.io/badge/dependencies-0-5b8cff?labelColor=0b1030)](package.json) [![SARIF output](https://img.shields.io/badge/output-SARIF-35c8ff?labelColor=0b1030)](#scan-every-pull-request-with-github-actions) [![MIT license](https://img.shields.io/badge/license-MIT-7a6bff?labelColor=0b1030)](LICENSE)
+[![CI](https://github.com/haardikmiglani/skill-auditor-linter/actions/workflows/ci.yml/badge.svg)](https://github.com/haardikmiglani/skill-auditor-linter/actions/workflows/ci.yml) [![Zero runtime dependencies](https://img.shields.io/badge/dependencies-0-1b2436?labelColor=05070d)](package.json) [![SARIF output](https://img.shields.io/badge/output-SARIF-1b2436?labelColor=05070d)](#scan-every-pull-request-with-github-actions) [![MIT license](https://img.shields.io/badge/license-MIT-1b2436?labelColor=05070d)](LICENSE)
 
 - **It never runs what it reads.** Scripts are inspected as text.
 - **It works offline.** Nothing is uploaded, and there are no runtime dependencies.
@@ -51,7 +53,7 @@ Audit: examples/risky-skill/SKILL.md
 
 Each finding names the file and line and says how to fix it. This is the [weak example](examples/before/SKILL.md) and its [repaired version](examples/after/SKILL.md):
 
-![The weak skill scores 55 with 3 findings. The repaired skill scores 100 with 0 findings.](docs/repair.webp)
+<img src="docs/repair.webp" width="100%" alt="A cracked, burning monolith: score 55 with 3 findings. A clean one beside it: score 100 with 0 findings.">
 
 ## Add it to your project
 
