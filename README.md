@@ -89,7 +89,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: haardikmiglani/skill-auditor-linter@a90ee2d1550e6e74a9badbbe76501b35c249478e # v1.2.0
+      - uses: haardikmiglani/skill-auditor-linter@8eae9e122081f8e53bc4d5e2523b2231868338e1 # v1.2.0
         id: audit
         with:
           path: skills
