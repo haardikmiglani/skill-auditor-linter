@@ -77,3 +77,17 @@ test('independent discovery, line and body budgets use exact boundaries and CRLF
   assert.deepEqual(lintContent(skill('', 'a'.repeat(4999 * 4))), [])
   assert.equal(lintContent(skill('', 'a'.repeat(5000 * 4)))[0].rule, 'skill-md-body-tokens')
 })
+
+test('lists at the same indent as their key are valid, and Claude metadata can be nested', () => {
+  const source = skill('metadata:\n  priority: 8\n  docs:\n    - https://acme.dev\narguments:\n- name\n- count\n')
+  assert.deepEqual(lintContent(source, { target: 'claude' }), [])
+  assert.deepEqual(lintContent(source).map(i => i.rule), ['skill-md-metadata', 'skill-md-portability'])
+  assert.ok(lintContent(skill('metadata: hello\n'), { target: 'claude' }).some(i => i.rule === 'skill-md-metadata'))
+  assert.ok(lintContent(skill('license: MIT\n- stray\n')).some(i => i.rule === 'skill-md-frontmatter'))
+})
+
+test('repeats of one rule cost less each time, but every unsupported field counts in full', () => {
+  const orphan = (n: number) => auditSkill(skill(), 'check/SKILL.md', { files: Object.fromEntries(Array.from({ length: n }, (_, i) => [`assets/${i}.svg`, ''])) }).score
+  assert.deepEqual([0, 1, 2, 3, 40].map(orphan), [100, 90, 85, 83, 80])
+  assert.equal(auditSkill(skill('icon: a\ncolor: b\ncustom: c\n')).score, 70)
+})

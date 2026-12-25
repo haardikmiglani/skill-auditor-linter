@@ -11,7 +11,7 @@ export function getRuleById(id) {
 const core = new Set(['name', 'description', 'license', 'compatibility', 'metadata', 'allowed-tools']);
 const extensions = {
     spec: [],
-    claude: ['argument-hint', 'context', 'model', 'effort', 'hooks', 'when_to_use', 'agent', 'user-invocable',
+    claude: ['argument-hint', 'context', 'model', 'effort', 'hooks', 'when_to_use', 'agent', 'arguments', 'user-invocable',
         'disable-model-invocation', 'disallowed-tools', 'shell', 'paths', 'background'],
     cursor: ['disable-model-invocation'],
     codex: [],
@@ -47,7 +47,8 @@ function checkFields(fm, parent, target) {
     if (compatibility !== undefined && (!compatibility.trim() || Array.from(compatibility).length > 500)) {
         issues.push(issue('skill-md-compatibility', lines.compatibility, 'Describe requirements in 1–500 characters or omit compatibility.'));
     }
-    if (fm.invalidMetadataLine)
+    // Claude Code reads any YAML under metadata. The specification and other clients accept string pairs only.
+    if (fm.invalidMetadataLine && (target !== 'claude' || (fm.invalidMetadataLine === lines.metadata && !fields.metadata.startsWith('{'))))
         issues.push(issue('skill-md-metadata', fm.invalidMetadataLine, 'Use a flat mapping of string keys to string values. Quote versions and numbers.'));
     const tools = fields['allowed-tools'];
     if (tools !== undefined) {
@@ -59,7 +60,7 @@ function checkFields(fm, parent, target) {
     }
     for (const key of Object.keys(fields)) {
         if (!core.has(key) && !extensions[target].includes(key)) {
-            issues.push(issue('skill-md-portability', lines[key], `"${key}" is outside the ${target} profile. Use metadata for descriptive values or remove the extension.`));
+            issues.push(issue('skill-md-portability', lines[key], `"${key}" is outside the ${target} profile. Uploads to claude.ai and the Skills API reject unknown fields. Move descriptive values under metadata.`));
         }
     }
     return issues;
@@ -110,10 +111,11 @@ export function inspect(content, filePath, options) {
     const costs = measure(content, fm);
     const sections = checkSections(fm, content);
     const hosts = documentedHosts(content);
+    const contacted = new Set();
     const risks = [
         ...scanRisks(content, hosts, target),
         ...(files ? checkResources(content, filePath, files, hosts, target, options.unchecked) : []),
-    ];
+    ].filter(item => item.rule !== 'skill-md-external-url' || (!contacted.has(item.context) && contacted.add(item.context)));
     const inferred = detectRiskLevel(fm.hasBlock ? fm.body : content, risks);
     const issues = applyRules([
         ...checkFields(fm, options.directoryName ?? folder(filePath), target),

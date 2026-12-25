@@ -44,7 +44,7 @@ These are conservative portability profiles. All require a valid skill name and 
 
 Without a gate, a successful audit exits 0 even when it reports failures. Invalid options, unreadable files, invalid configuration and an empty search exit 2 with diagnostics on stderr. The [Action](../action.yml) defaults to path `.`, target `spec`, text format and an error gate. Its SARIF mode creates `skill-audit.sarif` exclusively and sets the `sarif-file` output even for exit 1. Use a clean workspace.
 
-A skill starts at 100 points. Each error costs 25, warning 10 and info 2, down to zero. The `valid` field and text status require no errors, at least 70 points by default and compliance with any explicit file cap. A severity-only gate can therefore pass a low score from warnings. Use `--fail-on warn` to block portability warnings.
+A skill starts at 100 points. Each error costs 25, warning 10 and info 2, down to zero. When one rule fires several times, each repeat costs half of the one before, so a single noisy rule cannot use up the score. Unsupported frontmatter fields are the exception and always cost their full weight. The `valid` field and text status require no errors, at least 70 points by default and compliance with any explicit file cap. A severity-only gate can therefore pass a low score from warnings. Use `--fail-on warn` to block portability warnings.
 
 The three default budget warnings cover discovery above 100 tokens (name plus description), the body at 500 lines and the body at 5,000 estimated tokens. Estimates round up the whitespace-normalized character count divided by four. The full-file estimate also includes frontmatter. Move detailed examples into `references/` and link directly from `SKILL.md`.
 

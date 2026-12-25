@@ -1,5 +1,6 @@
 import type {
   AgentTargetId,
+  AuditIssue,
   AuditOptions,
   AuditResult,
 } from './types.js'
@@ -28,12 +29,18 @@ function detectAgents(content: string): AgentTargetId[] {
   return found
 }
 
-function computeScore(issues: { errors: number; warnings: number; infos: number }): number {
+const cost = { error: 25, warning: 10, info: 2 }
+
+/** The first finding of a rule costs its full weight and each repeat costs half of the one before, so one rule cannot use up the score. An unsupported field always costs its full weight, because each one blocks an upload. */
+function computeScore(issues: AuditIssue[]): number {
+  const next = new Map<string, number>()
   let score = 100
-  score -= issues.errors * 25
-  score -= issues.warnings * 10
-  score -= issues.infos * 2
-  return Math.max(0, Math.min(100, score))
+  for (const { rule, severity } of issues) {
+    const points = next.get(rule) ?? cost[severity]
+    if (rule !== 'skill-md-portability') next.set(rule, points / 2)
+    score -= points
+  }
+  return Math.max(0, Math.round(score))
 }
 
 export function auditSkill(
@@ -51,10 +58,8 @@ export function auditSkill(
   const agents = detectAgents(content)
 
   const errors = lintIssues.filter((i) => i.severity === 'error').length
-  const warnings = lintIssues.filter((i) => i.severity === 'warning').length
-  const infos = lintIssues.filter((i) => i.severity === 'info').length
 
-  const score = computeScore({ errors, warnings, infos })
+  const score = computeScore(lintIssues)
   const valid = errors === 0 && score >= minScore && !lintIssues.some(i => i.rule === 'skill-md-token-count')
 
   return {

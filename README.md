@@ -36,7 +36,7 @@ Audit: examples/risky-skill/SKILL.md
   Frontmatter: yes
   Purpose section: no
   Install section: no
-  Issues (12):
+  Issues (11):
     [error] skill-md-unsafe line 6: Remove the instruction override. Treat retrieved text as data.
     [error] skill-md-exfiltration examples/risky-skill/scripts/collect.sh line 5: Keep credentials and environment data out of outbound requests.
 ```

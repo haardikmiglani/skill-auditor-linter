@@ -111,3 +111,21 @@ test('a binary beside the scripts is reported and the rest is still checked', t 
   assert.deepEqual(report.issues.filter(i => i.severity === 'error').map(i => i.rule).sort(), ['skill-md-destructive', 'skill-md-download-exec'])
   assert.deepEqual(report.issues.filter(i => i.rule === 'skill-md-unchecked').map(i => i.filePath), [join(dir, 'scripts/logo.png')])
 })
+
+test('command arguments, sample code, templates and property names are not missing files', () => {
+  const files = { 'scripts/clean.py': 'print(0)', 'scripts/check.sh': 'true' }
+  assert.deepEqual(audit([
+    'Run `python scripts/clean.py unpacked/` or `scripts/check.sh out.docx`.', 'Use `ShadingType.CLEAR`, read `sheets.properties` and use `proxy.ts`.',
+    'Cite every claim as [Source](URL). Better scripts/tools help.', '```js', 'import { a } from "./lib/a.mjs"', 'rm -f ../out.docx', 'upload ./setup.sh', '```',
+  ].join('\n'), files).issues, [])
+  const broken = audit('Run `bash ./setup.sh` and `python scripts/gone.py in.csv`. See `policy.md`.\n```sh\nnode ../other/run.mjs\n```', {})
+  assert.deepEqual(broken.issues.map(i => [i.rule, i.line]), [['skill-md-reference', 5], ['skill-md-reference', 5], ['skill-md-reference', 5], ['skill-md-reference-escape', 7]])
+})
+
+test('files that a used script imports or opens, or that sit in a named folder, are not orphans', () => {
+  const orphans = (body: string, files: Record<string, string>) => audit(body, files).issues.filter(i => i.rule === 'skill-md-orphan').map(i => i.filePath)
+  assert.deepEqual(orphans('Run scripts/main.py. For forms, read FORMS.md. Pick a template from `assets/themes/`.', {
+    'scripts/main.py': 'from helpers.rows import clean\nopen("words.txt")', 'scripts/helpers/rows.py': '', 'scripts/helpers/__init__.py': '', 'scripts/words.txt': '',
+    'scripts/old.py': '', 'assets/themes/dark.css': '', 'assets/logo.svg': '', 'FORMS.md': 'Run scripts/fill.py.', 'scripts/fill.py': '',
+  }), ['check/assets/logo.svg', 'check/scripts/old.py'])
+})

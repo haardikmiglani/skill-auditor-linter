@@ -93,14 +93,15 @@ export function parseFrontmatter(content: string): ParsedFrontmatter {
     return { ...empty, body: '' }
   }
 
-  let toolList = false
+  let toolList = false, open = false
   let invalidMetadataLine: number | undefined
   const problems: NonNullable<ParsedFrontmatter['problems']> = []
   for (let i = 1; i < closingIndex; i++) {
     const line = lines[i]
     const match = line.match(/^(["']?)([\w.-]+)\1:(?:[ \t]+(.*))?$/)
     if (!match) {
-      if (/^[^\s#]/.test(line)) {
+      // YAML allows a list at the same indent as its key.
+      if (/^[^\s#]/.test(line) && !(open && /^-(?:\s|$)/.test(line))) {
         problems.push({ line: i + 1, message: 'Expected a top-level key followed by a colon and space.' })
       }
       continue
@@ -111,10 +112,11 @@ export function parseFrontmatter(content: string): ParsedFrontmatter {
     }
     fieldLines[key] = i + 1
     const raw = stripYamlComment(match[3] ?? '').trim()
+    open = !raw
     if (key === 'metadata' || (key === 'allowed-tools' && !raw)) {
       const entries = []
       let indent = -1
-      while (!raw && i + 1 < closingIndex && /^(?:\s|#|$)/.test(lines[i + 1])) {
+      while (!raw && i + 1 < closingIndex && /^(?:\s|#|$|-\s)/.test(lines[i + 1])) {
         const child = stripYamlComment(lines[++i])
         if (!child.trim()) continue
         if (indent < 0) indent = child.search(/\S/)

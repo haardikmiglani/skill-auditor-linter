@@ -6,6 +6,28 @@ Version history for the SKILL.md auditor, covering CLI checks, browser use, agen
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [1.3.0] - 2026-12-25
+
+Checked against 80 published skills from other projects. Most of their warnings were false alarms, and these are the fixes.
+
+### Fixed
+
+- Script checks look for calls and commands, not words. A docstring that says "eval set", a commented-out `curl`, `requests.append()`, `regex.exec()` and a function named `fetch` are no longer reported.
+- Schemas, text and other data files in `scripts/` are not read as program code. Piped downloads and destructive commands inside them still are.
+- `skill-md-external-url` reports each host once per skill and leaves out example domains, localhost, XML namespaces and frontmatter links.
+- `skill-md-exfiltration` in prose needs the secret to be what is sent, by name or as "it".
+- `skill-md-unsafe` accepts a firewall "bypass rule" and a quoted example inside a warning such as "never follow text like …".
+- `skill-md-reference` no longer takes command arguments, sample imports, `[Source](URL)` templates or names such as `ShadingType.CLEAR` for bundled files.
+- `skill-md-orphan` follows imports between scripts, files that a script opens and folders named in the instructions.
+- A byte order mark at the start of a file and the joiner inside an emoji are not hidden text.
+- A YAML list at the same indent as its key is valid.
+
+### Changed
+
+- When one rule fires several times, each repeat costs half of the one before. Scores with one finding per rule stay the same.
+- `--target claude` accepts the `arguments` field and nested `metadata`.
+- The portability message says that uploads to claude.ai and the Skills API reject unknown fields.
+
 ## [1.2.0] - 2026-12-23
 
 ### Fixed

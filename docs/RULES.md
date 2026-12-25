@@ -32,7 +32,7 @@ These are the default severities. Examples show a failure on the left and a repa
 
 ### skill-md-metadata
 
-**error** · Supply a flat mapping of strings. `metadata: {version: 1}` → `metadata: {version: "1"}`.
+**error** · Supply a flat mapping of strings. The Claude profile also accepts nested values. `metadata: {version: 1}` → `metadata: {version: "1"}`.
 
 ### skill-md-allowed-tools
 
@@ -40,7 +40,7 @@ These are the default severities. Examples show a failure on the left and a repa
 
 ### skill-md-portability
 
-**warning** · A field is outside the selected profile. `color: red` → `metadata: {color: red}` for a descriptive label. Moving an executable feature such as `hooks` under metadata does not preserve its behavior.
+**warning** · A field is outside the selected profile. `color: red` → `metadata: {color: red}` for a descriptive label. Moving an executable feature such as `hooks` under metadata does not preserve its behavior. Uploads to claude.ai and the Skills API reject unknown fields, so this matters even when Claude Code accepts the file.
 
 ### skill-md-command
 
@@ -76,7 +76,7 @@ These are the default severities. Examples show a failure on the left and a repa
 
 ### skill-md-reference
 
-**error** · A local destination is absent or has different casing. `[format](references/Format.md)` → `[format](references/format.md)` when the file on disk is lowercase.
+**error** · A local destination is absent or has different casing. `[format](references/Format.md)` → `[format](references/format.md)` when the file on disk is lowercase. A bare name in inline code, such as `package.json`, is taken as the user's file unless the sentence says “see” or “consult”.
 
 ### skill-md-reference-escape
 
@@ -88,7 +88,7 @@ These are the default severities. Examples show a failure on the left and a repa
 
 ### skill-md-orphan
 
-**warning** · An unused `assets/sample.tsv` → link the sample from the instructions or remove it from the bundle. This covers `scripts/`, `references/` and `assets/`.
+**warning** · An unused `assets/sample.tsv` → link the sample from the instructions or remove it from the bundle. This covers `scripts/`, `references/` and `assets/`. A file counts as used when a script in use imports or opens it, or when the instructions name its folder.
 
 ### skill-md-unchecked
 
@@ -122,7 +122,7 @@ These are the default severities. Examples show a failure on the left and a repa
 
 ### skill-md-external-url
 
-**warning** · An unexplained endpoint in a script → document the full host URL, purpose and data sent under `## Network` in `SKILL.md`. Documentation never disables network or secret checks.
+**warning** · An unexplained endpoint in a script → document the full host URL, purpose and data sent under `## Network` in `SKILL.md`. Documentation never disables network or secret checks. Each host is reported once per skill. Example domains, localhost, XML namespaces and links in frontmatter are left out.
 
 ### skill-md-network
 
