@@ -59,7 +59,7 @@ Each finding names the file and line and says how to fix it. This is the [weak e
 ## Add it to your project
 
 ```sh
-npm install -D github:haardikmiglani/skill-auditor-linter#156460a
+npm install -D github:haardikmiglani/skill-auditor-linter#60991db
 npx skill-audit lint ./skills --fail-on error
 npx skill-audit audit ./skills --format json
 ```
@@ -90,7 +90,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: haardikmiglani/skill-auditor-linter@156460a77a8eb88d628abc88addf99382ee77dd6 # v1.3.0
+      - uses: haardikmiglani/skill-auditor-linter@60991db86e11d93801242fb1c15f8b0490f83e0c # v1.4.0
         id: audit
         with:
           path: skills
@@ -104,7 +104,7 @@ jobs:
           category: agent-skills
 ```
 
-Without GitHub code scanning, set `format: text`, remove the upload step and keep only `contents: read`. The long commit ID locks the Action to version 1.3.0. Update it when you want a newer one.
+Without GitHub code scanning, set `format: text`, remove the upload step and keep only `contents: read`. The long commit ID locks the Action to version 1.4.0. Update it when you want a newer one.
 
 ## Use it in your code
 

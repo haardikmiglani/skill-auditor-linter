@@ -30,4 +30,4 @@ The first two pass. The last two intentionally exit 1. The final command still w
 node dist/index.js lint /path/to/skills --format json --fail-on error
 ```
 
-Inspect findings before running a new skill. See the [Action example](../README.md#check-every-pull-request) to run on every pull request.
+Inspect findings before running a new skill. See the [Action example](../README.md#scan-every-pull-request-with-github-actions) to run on every pull request.
