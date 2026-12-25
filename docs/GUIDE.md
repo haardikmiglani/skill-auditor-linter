@@ -89,3 +89,29 @@ const report = toSarif(results)
 ```
 
 Supply full text for documents and scripts. An empty string suffices for a binary asset. Set `unchecked: true` on a symlink or a script you could not read, and it is reported instead of passing. `isScript(path)` and `mentions(text, path)` tell you which files need their text. `auditSkill(text, path)` audits a pasted file, `lintContent(text, options, path)` returns findings only, and `fixSkill(text, path)` returns a new string. The browser never reads local paths or contacts remote hosts. Static heuristics can miss obfuscated code and flag legitimate examples. See [Security](../SECURITY.md).
+
+## Risk level and score
+
+The score counts findings. The risk level says how far a skill can reach, and a clean skill that runs commands can score 100. Read both.
+
+A skill can declare its risk with `risk_level` at the top level or under `metadata`. The report shows two values:
+
+| Field | Meaning |
+| --- | --- |
+| `declaredRisk` | What the skill says. Missing when it says nothing |
+| `inferredRisk` | What its text and scripts describe |
+| `riskLevel` | The higher of the two. A declaration can raise the level and never lower it |
+
+The order is `read-only`, `file-write`, `shell-exec`, `external-api`.
+
+## Which token count to compare
+
+All counts are estimates: characters divided by four, with runs of spaces counted once.
+
+| Field | What it covers | When it costs context |
+| --- | --- | --- |
+| `metadataTokens` | `name` and `description` | Always, for every installed skill |
+| `bodyTokens` | The text below the frontmatter | When the skill is used |
+| `tokenCount` | The whole file, with all metadata | Only if an agent reads the raw file |
+
+[Role-Based Agent Skills](https://github.com/haardikmiglani/role-based-agent-skills) shows body tokens in its installer. Compare those with `bodyTokens`, not with `tokenCount`. They differ by about 1% because the installer does not merge spaces. `--max-tokens` limits the whole file.

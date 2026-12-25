@@ -1,3 +1,5 @@
+import type { RiskLevel } from './types.js'
+
 export interface ParsedFrontmatter {
   hasBlock: boolean
   hasOpeningDelimiter: boolean
@@ -6,11 +8,14 @@ export interface ParsedFrontmatter {
   bodyLine: number
   toolList: boolean
   invalidMetadataLine?: number
+  /** The values under `metadata`. Keys with a hyphen are read as if they had an underscore. */
+  metadata: Record<string, string>
   body: string
   problems?: { line: number; message: string }[]
 }
 
-const RISK_LEVELS = new Set(['read-only', 'file-write', 'shell-exec', 'external-api'])
+/** From harmless to most far-reaching. */
+export const RISK_LEVELS: readonly RiskLevel[] = ['read-only', 'file-write', 'shell-exec', 'external-api']
 
 function stripYamlComment(value: string): string {
   let quote: '"' | "'" | null = null
@@ -54,15 +59,19 @@ function isString(value: string) {
   return !/:\s/.test(value)
 }
 
+const splitPair = (pair: string) => pair.trim().match(/^("[^"]+"|'[^']+'|[^:]+):\s+(.+)$/)
+
 function validPair(pair: string) {
-  const parts = pair.trim().match(/^("[^"]+"|'[^']+'|[^:]+):\s+(.+)$/)
+  const parts = splitPair(pair)
   return parts && isString(parts[1].trim()) && isString(parts[2].trim())
 }
 
-function validFlowMap(raw: string) {
-  if (!raw.startsWith('{') || !raw.endsWith('}')) return false
+/** The pairs of a one-line map such as { a: "b", c: "d" }, or nothing when a quote or bracket is not closed. */
+function flowPairs(raw: string): string[] | undefined {
+  if (!raw.startsWith('{') || !raw.endsWith('}')) return
   const pairs = raw.slice(1, -1).trim()
-  if (!pairs) return true
+  const found: string[] = []
+  if (!pairs) return found
   let quote = '', start = 0
   for (let i = 0; i < pairs.length; i++) {
     const ch = pairs[i]
@@ -70,11 +79,12 @@ function validFlowMap(raw: string) {
     else if (quote === ch) quote = ''
     else if (!quote && (ch === '"' || ch === "'")) quote = ch
     else if (!quote && ch === ',') {
-      if (!validPair(pairs.slice(start, i))) return false
+      found.push(pairs.slice(start, i))
       start = i + 1
     }
   }
-  return !quote && !!validPair(pairs.slice(start))
+  if (quote) return
+  return [...found, pairs.slice(start)]
 }
 
 export function parseFrontmatter(content: string): ParsedFrontmatter {
@@ -83,7 +93,8 @@ export function parseFrontmatter(content: string): ParsedFrontmatter {
   const hasOpeningDelimiter = lines[0]?.trim() === '---'
   const fields: Record<string, string> = Object.create(null)
   const fieldLines: Record<string, number> = Object.create(null)
-  const empty = { fields, lines: fieldLines, bodyLine: 1, toolList: false, hasBlock: false, hasOpeningDelimiter }
+  const metadata: Record<string, string> = Object.create(null)
+  const empty = { fields, metadata, lines: fieldLines, bodyLine: 1, toolList: false, hasBlock: false, hasOpeningDelimiter }
   if (!hasOpeningDelimiter) {
     return { ...empty, body: normalized }
   }
@@ -123,7 +134,14 @@ export function parseFrontmatter(content: string): ParsedFrontmatter {
         if (key === 'metadata' && (child.search(/\S/) !== indent || !validPair(child))) invalidMetadataLine ??= i + 1
         entries.push(child.trim().replace(/^-\s+/, ''))
       }
-      if (key === 'metadata' && !entries.length && !validFlowMap(raw)) invalidMetadataLine ??= fieldLines[key]
+      if (key === 'metadata') {
+        const pairs = entries.length ? entries : flowPairs(raw)
+        if (!entries.length && !pairs?.every(validPair)) invalidMetadataLine ??= fieldLines[key]
+        for (const pair of pairs ?? []) {
+          const parts = splitPair(pair)
+          if (parts) metadata[parseScalar(parts[1].trim()).replaceAll('-', '_')] = parseScalar(parts[2])
+        }
+      }
       if (key === 'allowed-tools') toolList = true
       fields[key] = raw || entries.join(' ')
       continue
@@ -145,14 +163,24 @@ export function parseFrontmatter(content: string): ParsedFrontmatter {
   return {
     hasBlock: true,
     hasOpeningDelimiter: true,
-    fields, problems,
+    fields, metadata, problems,
     lines: fieldLines, bodyLine: closingIndex + 2, toolList, invalidMetadataLine,
     body: lines.slice(closingIndex + 1).join('\n'),
   }
 }
 
-export function isValidRiskLevel(value: string | undefined): value is 'read-only' | 'file-write' | 'shell-exec' | 'external-api' {
-  return Boolean(value && RISK_LEVELS.has(value))
+export function isValidRiskLevel(value: string | undefined): value is RiskLevel {
+  return RISK_LEVELS.includes(value as RiskLevel)
+}
+
+/** The more far-reaching of the given levels. */
+export function highestRisk(levels: readonly (RiskLevel | undefined)[]): RiskLevel | undefined {
+  return [...RISK_LEVELS].reverse().find(level => levels.includes(level))
+}
+
+/** What the skill says about itself, at the top level or under `metadata`. When the two differ, the higher one counts. */
+export function declaredRisk({ fields, metadata }: Pick<ParsedFrontmatter, 'fields' | 'metadata'>): RiskLevel | undefined {
+  return highestRisk([fields.risk_level, metadata.risk_level].filter(isValidRiskLevel))
 }
 
 export function findMarkdownSection(content: string, sectionName: string): { found: boolean; hasContent: boolean } {

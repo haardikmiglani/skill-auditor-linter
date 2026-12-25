@@ -8,7 +8,7 @@ import { DEFAULT_MAX_TOKENS, DEFAULT_MIN_SCORE } from './types.js'
 import { countWords } from './token-counter.js'
 import { describeRiskLevel } from './risk-detector.js'
 import { inspect } from './lint.js'
-import { isValidRiskLevel } from './frontmatter.js'
+import { declaredRisk as readDeclaredRisk, highestRisk } from './frontmatter.js'
 import { toSarif } from './sarif.js'
 
 export type { AuditOptions } from './types.js'
@@ -52,9 +52,8 @@ export function auditSkill(
   const { fm: frontmatter, costs, inferred, issues: lintIssues, hasPurpose, hasInstall } = inspect(content, filePath, options)
   const hasFrontmatter = frontmatter.hasBlock
   const wordCount = countWords(content)
-  const declaredRisk = frontmatter.fields.risk_level
-  const levels = ['read-only', 'file-write', 'shell-exec', 'external-api']
-  const riskLevel = isValidRiskLevel(declaredRisk) && levels.indexOf(declaredRisk) >= levels.indexOf(inferred) ? declaredRisk : inferred
+  const declaredRisk = readDeclaredRisk(frontmatter)
+  const riskLevel = highestRisk([declaredRisk, inferred])!
   const agents = detectAgents(content)
 
   const errors = lintIssues.filter((i) => i.severity === 'error').length
@@ -71,6 +70,8 @@ export function auditSkill(
     wordCount,
     riskLevel,
     riskLevelSource: declaredRisk === riskLevel ? 'declared' : 'inferred',
+    ...(declaredRisk && { declaredRisk }),
+    inferredRisk: inferred,
     agents,
     hasFrontmatter,
     hasPurpose,
@@ -115,9 +116,10 @@ export function formatAuditResult(result: AuditResult, format: 'text' | 'json' |
   const lines: string[] = []
   lines.push(`\nAudit: ${result.filePath}`)
   lines.push(`  Status: ${result.valid ? 'PASS' : 'FAIL'}  Score: ${result.score}/100`)
-  lines.push(`  Tokens: ${result.tokenCount}  Words: ${result.wordCount}`)
+  lines.push(`  Tokens: ${result.tokenCount} in the whole file  Words: ${result.wordCount}`)
   lines.push(`  Discovery: ${result.metadataTokens} tokens  Body: ${result.bodyTokens} tokens, ${result.bodyLines} line${result.bodyLines === 1 ? '' : 's'}`)
   lines.push(`  Risk: ${result.riskLevel} (${describeRiskLevel(result.riskLevel)})`)
+  lines.push(`    Declared: ${result.declaredRisk ?? 'nothing'}  Found in the text: ${result.inferredRisk}`)
   lines.push(
     `  Agents: ${result.agents.length > 0 ? result.agents.join(', ') : 'none detected'}`
   )

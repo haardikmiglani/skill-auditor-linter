@@ -29,9 +29,10 @@ Part of its report:
 ```text
 Audit: examples/risky-skill/SKILL.md
   Status: FAIL  Score: 0/100
-  Tokens: 82  Words: 38
+  Tokens: 82 in the whole file  Words: 38
   Discovery: 23 tokens  Body: 45 tokens, 3 lines
   Risk: external-api (Connects to external web endpoints or third-party APIs.)
+    Declared: nothing  Found in the text: external-api
   Agents: none detected
   Frontmatter: yes
   Purpose section: no

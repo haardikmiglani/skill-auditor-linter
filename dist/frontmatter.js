@@ -1,4 +1,5 @@
-const RISK_LEVELS = new Set(['read-only', 'file-write', 'shell-exec', 'external-api']);
+/** From harmless to most far-reaching. */
+export const RISK_LEVELS = ['read-only', 'file-write', 'shell-exec', 'external-api'];
 function stripYamlComment(value) {
     let quote = null;
     for (let i = 0; i < value.length; i++) {
@@ -45,16 +46,19 @@ function isString(value) {
         return value.length > 1 && value.at(-1) === value[0];
     return !/:\s/.test(value);
 }
+const splitPair = (pair) => pair.trim().match(/^("[^"]+"|'[^']+'|[^:]+):\s+(.+)$/);
 function validPair(pair) {
-    const parts = pair.trim().match(/^("[^"]+"|'[^']+'|[^:]+):\s+(.+)$/);
+    const parts = splitPair(pair);
     return parts && isString(parts[1].trim()) && isString(parts[2].trim());
 }
-function validFlowMap(raw) {
+/** The pairs of a one-line map such as { a: "b", c: "d" }, or nothing when a quote or bracket is not closed. */
+function flowPairs(raw) {
     if (!raw.startsWith('{') || !raw.endsWith('}'))
-        return false;
+        return;
     const pairs = raw.slice(1, -1).trim();
+    const found = [];
     if (!pairs)
-        return true;
+        return found;
     let quote = '', start = 0;
     for (let i = 0; i < pairs.length; i++) {
         const ch = pairs[i];
@@ -65,12 +69,13 @@ function validFlowMap(raw) {
         else if (!quote && (ch === '"' || ch === "'"))
             quote = ch;
         else if (!quote && ch === ',') {
-            if (!validPair(pairs.slice(start, i)))
-                return false;
+            found.push(pairs.slice(start, i));
             start = i + 1;
         }
     }
-    return !quote && !!validPair(pairs.slice(start));
+    if (quote)
+        return;
+    return [...found, pairs.slice(start)];
 }
 export function parseFrontmatter(content) {
     const normalized = content.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
@@ -78,7 +83,8 @@ export function parseFrontmatter(content) {
     const hasOpeningDelimiter = lines[0]?.trim() === '---';
     const fields = Object.create(null);
     const fieldLines = Object.create(null);
-    const empty = { fields, lines: fieldLines, bodyLine: 1, toolList: false, hasBlock: false, hasOpeningDelimiter };
+    const metadata = Object.create(null);
+    const empty = { fields, metadata, lines: fieldLines, bodyLine: 1, toolList: false, hasBlock: false, hasOpeningDelimiter };
     if (!hasOpeningDelimiter) {
         return { ...empty, body: normalized };
     }
@@ -119,8 +125,16 @@ export function parseFrontmatter(content) {
                     invalidMetadataLine ??= i + 1;
                 entries.push(child.trim().replace(/^-\s+/, ''));
             }
-            if (key === 'metadata' && !entries.length && !validFlowMap(raw))
-                invalidMetadataLine ??= fieldLines[key];
+            if (key === 'metadata') {
+                const pairs = entries.length ? entries : flowPairs(raw);
+                if (!entries.length && !pairs?.every(validPair))
+                    invalidMetadataLine ??= fieldLines[key];
+                for (const pair of pairs ?? []) {
+                    const parts = splitPair(pair);
+                    if (parts)
+                        metadata[parseScalar(parts[1].trim()).replaceAll('-', '_')] = parseScalar(parts[2]);
+                }
+            }
             if (key === 'allowed-tools')
                 toolList = true;
             fields[key] = raw || entries.join(' ');
@@ -145,13 +159,21 @@ export function parseFrontmatter(content) {
     return {
         hasBlock: true,
         hasOpeningDelimiter: true,
-        fields, problems,
+        fields, metadata, problems,
         lines: fieldLines, bodyLine: closingIndex + 2, toolList, invalidMetadataLine,
         body: lines.slice(closingIndex + 1).join('\n'),
     };
 }
 export function isValidRiskLevel(value) {
-    return Boolean(value && RISK_LEVELS.has(value));
+    return RISK_LEVELS.includes(value);
+}
+/** The more far-reaching of the given levels. */
+export function highestRisk(levels) {
+    return [...RISK_LEVELS].reverse().find(level => levels.includes(level));
+}
+/** What the skill says about itself, at the top level or under `metadata`. When the two differ, the higher one counts. */
+export function declaredRisk({ fields, metadata }) {
+    return highestRisk([fields.risk_level, metadata.risk_level].filter(isValidRiskLevel));
 }
 export function findMarkdownSection(content, sectionName) {
     const lines = content.replace(/\r\n?/g, '\n').split('\n');

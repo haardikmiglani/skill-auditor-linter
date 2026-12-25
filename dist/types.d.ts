@@ -23,8 +23,13 @@ export interface AuditResult {
     bodyTokens: number;
     bodyLines: number;
     wordCount: number;
+    /** The higher of the declared and the inferred level. */
     riskLevel: RiskLevel;
     riskLevelSource?: 'declared' | 'inferred';
+    /** `risk_level` at the top level or under `metadata`. Missing when the skill declares none. */
+    declaredRisk?: RiskLevel;
+    /** What the text and scripts describe. */
+    inferredRisk: RiskLevel;
     agents: AgentTargetId[];
     hasFrontmatter: boolean;
     hasPurpose: boolean;

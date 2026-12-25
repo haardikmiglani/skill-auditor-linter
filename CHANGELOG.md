@@ -6,6 +6,22 @@ Version history for the SKILL.md auditor, covering CLI checks, browser use, agen
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [1.4.0] - 2026-12-26
+
+### Added
+
+- Reports show the declared and the inferred risk separately, as `declaredRisk` and `inferredRisk`.
+- The frontmatter of all 57 skills in the role-based-agent-skills registry is a test fixture.
+- The guide explains the risk level, the score and the three token counts.
+
+### Fixed
+
+- `risk_level` under `metadata` was ignored, so 25 of those 57 skills were reported as read-only although they declare more. When the top level and `metadata` differ, the higher level counts.
+
+### Changed
+
+- The text report says that `Tokens` covers the whole file.
+
 ## [1.3.0] - 2026-12-25
 
 Checked against 80 published skills from other projects. Most of their warnings were false alarms, and these are the fixes.
