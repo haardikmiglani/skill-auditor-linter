@@ -142,7 +142,7 @@ These diagnostics help migrate older registry skills. Entries with `slug` or `ri
 
 ### skill-md-risk-level
 
-**warning** · `risk_level: safe` → one of `read-only`, `file-write`, `shell-exec` or `external-api`. A declaration cannot lower inferred risk.
+**warning** · `risk_level: high`, at the top level or under `metadata` → one of `read-only`, `file-write`, `shell-exec` or `external-api`. A skill that declares no risk gets no warning. A declaration cannot lower inferred risk.
 
 ### skill-md-purpose
 

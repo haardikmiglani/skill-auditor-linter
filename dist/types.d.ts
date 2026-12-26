@@ -28,6 +28,8 @@ export interface AuditResult {
     riskLevelSource?: 'declared' | 'inferred';
     /** `risk_level` at the top level or under `metadata`. Missing when the skill declares none. */
     declaredRisk?: RiskLevel;
+    /** A declared word that is not one of the four levels, such as "high". It does not change the risk. */
+    unknownRisk?: string;
     /** What the text and scripts describe. */
     inferredRisk: RiskLevel;
     agents: AgentTargetId[];

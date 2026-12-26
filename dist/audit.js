@@ -2,7 +2,7 @@ import { DEFAULT_MAX_TOKENS, DEFAULT_MIN_SCORE } from './types.js';
 import { countWords } from './token-counter.js';
 import { describeRiskLevel } from './risk-detector.js';
 import { inspect } from './lint.js';
-import { declaredRisk as readDeclaredRisk, highestRisk } from './frontmatter.js';
+import { declaredRisk as readDeclaredRisk, highestRisk, unknownRisk as readUnknownRisk } from './frontmatter.js';
 import { toSarif } from './sarif.js';
 const AGENT_PATTERNS = {
     'claude-code': /claude[- ]code/i,
@@ -38,6 +38,7 @@ export function auditSkill(content, filePath = 'SKILL.md', options = {}) {
     const hasFrontmatter = frontmatter.hasBlock;
     const wordCount = countWords(content);
     const declaredRisk = readDeclaredRisk(frontmatter);
+    const unknownRisk = readUnknownRisk(frontmatter);
     const riskLevel = highestRisk([declaredRisk, inferred]);
     const agents = detectAgents(content);
     const errors = lintIssues.filter((i) => i.severity === 'error').length;
@@ -53,6 +54,7 @@ export function auditSkill(content, filePath = 'SKILL.md', options = {}) {
         riskLevel,
         riskLevelSource: declaredRisk === riskLevel ? 'declared' : 'inferred',
         ...(declaredRisk && { declaredRisk }),
+        ...(unknownRisk && { unknownRisk }),
         inferredRisk: inferred,
         agents,
         hasFrontmatter,
@@ -102,7 +104,7 @@ export function formatAuditResult(result, format = 'text') {
     lines.push(`  Tokens: ${result.tokenCount} in the whole file  Words: ${result.wordCount}`);
     lines.push(`  Discovery: ${result.metadataTokens} tokens  Body: ${result.bodyTokens} tokens, ${result.bodyLines} line${result.bodyLines === 1 ? '' : 's'}`);
     lines.push(`  Risk: ${result.riskLevel} (${describeRiskLevel(result.riskLevel)})`);
-    lines.push(`    Declared: ${result.declaredRisk ?? 'nothing'}  Found in the text: ${result.inferredRisk}`);
+    lines.push(`    Declared: ${result.declaredRisk ?? (result.unknownRisk ? `"${result.unknownRisk}", not a known level` : 'nothing')}  Found in the text: ${result.inferredRisk}`);
     lines.push(`  Agents: ${result.agents.length > 0 ? result.agents.join(', ') : 'none detected'}`);
     lines.push(`  Frontmatter: ${result.hasFrontmatter ? 'yes' : 'no'}`);
     lines.push(`  Purpose section: ${result.hasPurpose ? 'yes' : 'no'}`);

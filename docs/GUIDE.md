@@ -99,6 +99,7 @@ A skill can declare its risk with `risk_level` at the top level or under `metada
 | Field | Meaning |
 | --- | --- |
 | `declaredRisk` | What the skill says. Missing when it says nothing |
+| `unknownRisk` | A declared word that is not one of the four levels, such as `high`. It does not change the risk |
 | `inferredRisk` | What its text and scripts describe |
 | `riskLevel` | The higher of the two. A declaration can raise the level and never lower it |
 

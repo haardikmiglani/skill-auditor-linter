@@ -183,6 +183,12 @@ export function declaredRisk({ fields, metadata }: Pick<ParsedFrontmatter, 'fiel
   return highestRisk([fields.risk_level, metadata.risk_level].filter(isValidRiskLevel))
 }
 
+/** A risk that the skill declares in a word of its own, such as "high". It is shown to people, so it is short and printable. */
+export function unknownRisk({ fields, metadata }: Pick<ParsedFrontmatter, 'fields' | 'metadata'>): string | undefined {
+  return [fields.risk_level, metadata.risk_level].filter(value => !isValidRiskLevel(value))
+    .map(value => (value ?? '').replace(/\p{C}/gu, '').trim().slice(0, 40)).find(Boolean)
+}
+
 export function findMarkdownSection(content: string, sectionName: string): { found: boolean; hasContent: boolean } {
   const lines = content.replace(/\r\n?/g, '\n').split('\n')
   const headingPattern = /^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$/

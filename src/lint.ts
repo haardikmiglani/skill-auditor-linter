@@ -1,4 +1,4 @@
-import { findMarkdownSection, isValidRiskLevel, parseFrontmatter, type ParsedFrontmatter } from './frontmatter.js'
+import { findMarkdownSection, isValidRiskLevel, parseFrontmatter, unknownRisk, type ParsedFrontmatter } from './frontmatter.js'
 import { checkResources } from './resources.js'
 import { broadTools, detectRiskLevel, documentedHosts, scanRisks } from './risk-detector.js'
 import { applyRules, issue, RULES } from './rules.js'
@@ -66,15 +66,19 @@ function checkFields(fm: ParsedFrontmatter, parent: string | undefined, target: 
 }
 
 function checkSections(fm: ParsedFrontmatter, content: string) {
-  const { fields, lines, body, bodyLine } = fm
+  const { fields, lines, metadata, body, bodyLine } = fm
   const legacy = !('description' in fields) && ('slug' in fields || 'risk_level' in fields)
   const issues: AuditIssue[] = []
   if ((legacy || 'slug' in fields) && !validName.test(fields.slug ?? '')) {
     issues.push(issue('skill-md-slug', lines.slug ?? 1, 'Use a lowercase, hyphenated registry slug.'))
   }
-  if ((legacy || 'risk_level' in fields) && !isValidRiskLevel(fields.risk_level)) {
-    issues.push(issue('skill-md-risk-level', lines.risk_level ?? 1, 'Use read-only, file-write, shell-exec or external-api.'))
+  const riskIssue = (value: string | undefined, line = 1) => {
+    if (isValidRiskLevel(value)) return
+    const unknown = unknownRisk({ fields: { risk_level: value ?? '' }, metadata: {} })
+    issues.push(issue('skill-md-risk-level', line, `${unknown ? `"${unknown}" is not a known risk level. ` : ''}Use read-only, file-write, shell-exec or external-api.`))
   }
+  if (legacy || 'risk_level' in fields) riskIssue(fields.risk_level, lines.risk_level)
+  if ('risk_level' in metadata) riskIssue(metadata.risk_level, lines.metadata)
   if (legacy && !/claude[- ]code|cursor|gemini[- ]cli|codex|windsurf/i.test(content)) {
     issues.push(issue('skill-md-agents', 1, 'List compatible agents in the registry metadata.'))
   }

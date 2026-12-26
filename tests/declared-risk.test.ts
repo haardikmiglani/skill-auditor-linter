@@ -48,4 +48,21 @@ test('no declaration, or a word that is not a level, leaves only what the text s
     assert.equal(result.riskLevelSource, 'inferred')
   }
   assert.match(formatAuditResult(skill('license: MIT')), /Declared: nothing/)
+  assert.deepEqual(skill('license: MIT').issues, [])
+})
+
+test('a level that nobody knows is shown and explained, not passed over', () => {
+  for (const [declaration, line] of [['metadata:\n  risk_level: high', 4], ['metadata: { risk_level: "high" }', 4], ['risk_level: high', 4]] as const) {
+    const result = skill(declaration)
+    assert.equal(result.unknownRisk, 'high', declaration)
+    assert.deepEqual(result.issues.filter(issue => issue.rule === 'skill-md-risk-level').map(issue => [issue.severity, issue.line, issue.message]),
+      [['warning', line, '"high" is not a known risk level. Use read-only, file-write, shell-exec or external-api.']], declaration)
+    assert.match(formatAuditResult(result), /Declared: "high", not a known level {2}Found in the text: read-only/)
+  }
+  const both = skill('risk_level: shell-exec\nmetadata:\n  risk_level: high')
+  assert.deepEqual([both.declaredRisk, both.riskLevel, both.unknownRisk], ['shell-exec', 'shell-exec', 'high'])
+  assert.match(formatAuditResult(both), /Declared: shell-exec {2}Found/)
+  // The word comes from the skill, so it cannot be long or carry control characters into a terminal.
+  assert.equal(skill(`metadata:\n  risk_level: "\u001b[31m${'x'.repeat(500)}"`).unknownRisk, `[31m${'x'.repeat(36)}`)
+  assert.equal(skill('metadata:\n  risk_level:').unknownRisk, undefined)
 })

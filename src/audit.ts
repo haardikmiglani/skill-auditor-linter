@@ -8,7 +8,7 @@ import { DEFAULT_MAX_TOKENS, DEFAULT_MIN_SCORE } from './types.js'
 import { countWords } from './token-counter.js'
 import { describeRiskLevel } from './risk-detector.js'
 import { inspect } from './lint.js'
-import { declaredRisk as readDeclaredRisk, highestRisk } from './frontmatter.js'
+import { declaredRisk as readDeclaredRisk, highestRisk, unknownRisk as readUnknownRisk } from './frontmatter.js'
 import { toSarif } from './sarif.js'
 
 export type { AuditOptions } from './types.js'
@@ -53,6 +53,7 @@ export function auditSkill(
   const hasFrontmatter = frontmatter.hasBlock
   const wordCount = countWords(content)
   const declaredRisk = readDeclaredRisk(frontmatter)
+  const unknownRisk = readUnknownRisk(frontmatter)
   const riskLevel = highestRisk([declaredRisk, inferred])!
   const agents = detectAgents(content)
 
@@ -71,6 +72,7 @@ export function auditSkill(
     riskLevel,
     riskLevelSource: declaredRisk === riskLevel ? 'declared' : 'inferred',
     ...(declaredRisk && { declaredRisk }),
+    ...(unknownRisk && { unknownRisk }),
     inferredRisk: inferred,
     agents,
     hasFrontmatter,
@@ -119,7 +121,7 @@ export function formatAuditResult(result: AuditResult, format: 'text' | 'json' |
   lines.push(`  Tokens: ${result.tokenCount} in the whole file  Words: ${result.wordCount}`)
   lines.push(`  Discovery: ${result.metadataTokens} tokens  Body: ${result.bodyTokens} tokens, ${result.bodyLines} line${result.bodyLines === 1 ? '' : 's'}`)
   lines.push(`  Risk: ${result.riskLevel} (${describeRiskLevel(result.riskLevel)})`)
-  lines.push(`    Declared: ${result.declaredRisk ?? 'nothing'}  Found in the text: ${result.inferredRisk}`)
+  lines.push(`    Declared: ${result.declaredRisk ?? (result.unknownRisk ? `"${result.unknownRisk}", not a known level` : 'nothing')}  Found in the text: ${result.inferredRisk}`)
   lines.push(
     `  Agents: ${result.agents.length > 0 ? result.agents.join(', ') : 'none detected'}`
   )

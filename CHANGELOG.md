@@ -6,6 +6,16 @@ Version history for the SKILL.md auditor, covering CLI checks, browser use, agen
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [1.5.0] - 2026-12-26
+
+### Added
+
+- `unknownRisk` in the report holds a declared risk that is not one of the four levels.
+
+### Fixed
+
+- An unknown `risk_level` under `metadata`, such as `high`, was reported as no declaration at all. It is now shown and gets the same warning as at the top level. A run with `--fail-on warn` fails on it.
+
 ## [1.4.0] - 2026-12-26
 
 ### Added
